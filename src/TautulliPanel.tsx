@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useActiveInterval } from "./appActive";
+import { useConfirm } from "./ConfirmDialog";
 import { ServiceIcon } from "./icons";
 import { MediaImg } from "./mediaUrl";
 import {
@@ -24,6 +25,8 @@ interface TautulliPanelProps {
   plexService?: ServiceConfig;
   onBack: () => void;
   onOpenSettings: () => void;
+  /** False while keep-alive host is hidden — pauses activity polling. */
+  panelActive?: boolean;
 }
 
 const POLL_MS = 5000;
@@ -160,7 +163,9 @@ export function TautulliPanel({
   plexService,
   onBack,
   onOpenSettings,
+  panelActive = true,
 }: TautulliPanelProps) {
+  const confirm = useConfirm();
   const [tab, setTab] = useState<Tab>("activity");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -201,7 +206,7 @@ export function TautulliPanel({
 
   useActiveInterval(
     () => void load({ silent: true }),
-    tab === "activity" ? POLL_MS : null,
+    panelActive && tab === "activity" ? POLL_MS : null,
   );
 
   useEffect(() => {
@@ -225,9 +230,12 @@ export function TautulliPanel({
   }, [tab, libraries, plexService]);
 
   const stopStream = async (session: TautulliSession) => {
-    const ok = window.confirm(
-      `Stop ${session.user}'s stream of “${session.displayTitle}”?`,
-    );
+    const ok = await confirm({
+      title: "Stop stream?",
+      message: `Stop ${session.user}'s stream of “${session.displayTitle}”?`,
+      confirmLabel: "Stop stream",
+      danger: true,
+    });
     if (!ok) return;
     setStoppingKey(session.sessionKey);
     setError(null);

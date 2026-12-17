@@ -12,6 +12,7 @@ import { App as CapApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { IconPower } from "./icons";
 import { useActiveInterval, useAppActive } from "./appActive";
+import { useConfirm } from "./ConfirmDialog";
 import { formatBytes, formatScheduleWhen } from "./arrApi";
 import {
   fetchArrHealthSummary,
@@ -207,6 +208,7 @@ export const HomeStatusChips = forwardRef<
   },
   ref,
 ) {
+  const confirm = useConfirm();
   const [summary, setSummary] = useState<HubStatusSummary | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [chipVersions, setChipVersions] = useState<ChipVersionsPayload | null>(
@@ -792,12 +794,16 @@ export const HomeStatusChips = forwardRef<
         onHomeNetwork !== true
           ? "\n\nYou’re remote; install still runs on the Plex PC via the hub (phone only calls the API)."
           : "";
-      const ok = window.confirm(
-        (tonight
-          ? "Schedule Plex Media Server update for tonight (Butler)? Active streams may still be interrupted when it applies."
-          : "Apply Plex Media Server update now? PMS will restart and active streams will disconnect.") +
+      const ok = await confirm({
+        title: tonight ? "Schedule Plex update?" : "Apply Plex update now?",
+        message:
+          (tonight
+            ? "Schedule Plex Media Server update for tonight (Butler)? Active streams may still be interrupted when it applies."
+            : "Apply Plex Media Server update now? PMS will restart and active streams will disconnect.") +
           remoteNote,
-      );
+        confirmLabel: tonight ? "Schedule tonight" : "Apply now",
+        danger: !tonight,
+      });
       if (!ok) return;
     }
     setPlexBusy(true);

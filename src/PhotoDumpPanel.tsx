@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { useAndroidBackHandler } from "./androidBack";
+import { useConfirm } from "./ConfirmDialog";
 import { ServiceIcon } from "./icons";
 import type { ServiceConfig } from "./services";
 import {
@@ -323,6 +324,7 @@ export function PhotoDumpPanel({
   sharedItems,
   onSharedItemsConsumed,
 }: PhotoDumpPanelProps) {
+  const confirm = useConfirm();
   const hubUrl = service.url.trim();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const refreshGen = useRef(0);
@@ -722,9 +724,12 @@ export function PhotoDumpPanel({
       const label = ` for ${formatMonthLabel(parsed.year, parsed.month)}`;
       if (res.items.length >= PHOTO_DUMP_MONTH_WARN_COUNT) {
         const totalBytes = res.items.reduce((sum, i) => sum + (i.size || 0), 0);
-        const proceed = window.confirm(
-          `This month has ${res.items.length} items (${formatBytes(totalBytes)}). Large dumps can stress phone memory. Continue enqueue?`,
-        );
+        const proceed = await confirm({
+          title: "Large month dump?",
+          message: `This month has ${res.items.length} items (${formatBytes(totalBytes)}). Large dumps can stress phone memory. Continue enqueue?`,
+          confirmLabel: "Enqueue month",
+          danger: true,
+        });
         if (!proceed) {
           setMessage("Month dump cancelled.");
           return;

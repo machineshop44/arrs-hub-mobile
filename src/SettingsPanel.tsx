@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { IconEye, IconEyeOff } from "./icons";
 import type { AppVersionInfo } from "./apkShare";
 import { saveHubApiToken } from "./hubAuth";
@@ -169,6 +169,17 @@ export function SettingsPanel({
   setShareMessage,
   setTransferMessage,
 }: SettingsPanelProps) {
+  const [serviceFilter, setServiceFilter] = useState("");
+  const filteredServices = useMemo(() => {
+    const q = serviceFilter.trim().toLowerCase();
+    if (!q) return services;
+    return services.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        s.id.toLowerCase().includes(q) ||
+        s.url.toLowerCase().includes(q),
+    );
+  }, [services, serviceFilter]);
   const networkSummary = (() => {
     const path = pathHintLabel(connectionMode);
     const hub = wol.hubUrl.trim()
@@ -743,8 +754,18 @@ export function SettingsPanel({
       </div>
 
       <p className="settings-group-label">Services</p>
+      <div className="settings-service-filter">
+        <input
+          type="search"
+          enterKeyHint="search"
+          placeholder="Filter services…"
+          value={serviceFilter}
+          onChange={(e) => setServiceFilter(e.target.value)}
+          aria-label="Filter services"
+        />
+      </div>
       <div className="settings-service-list">
-        {services.map((service) => {
+        {filteredServices.map((service) => {
           const expanded = settingsServiceId === service.id;
           return (
             <div key={service.id} className="settings-service-row">

@@ -19,6 +19,8 @@ interface DownloadsPanelProps {
   onBack: () => void;
   onOpenSettings: () => void;
   onOpenWeb: () => void;
+  /** False while keep-alive host is hidden — pauses polling. */
+  panelActive?: boolean;
 }
 
 const SAB_LIMITS = [100, 50, 25];
@@ -28,6 +30,7 @@ export function DownloadsPanel({
   onBack,
   onOpenSettings,
   onOpenWeb,
+  panelActive = true,
 }: DownloadsPanelProps) {
   const [state, setState] = useState<DownloadClientState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +55,7 @@ export function DownloadsPanel({
     void load();
   }, [load]);
 
-  useActiveInterval(() => void load(), 3000);
+  useActiveInterval(() => void load(), panelActive ? 3000 : null);
 
   const run = async (key: string, action: () => Promise<void>) => {
     setBusy(key);

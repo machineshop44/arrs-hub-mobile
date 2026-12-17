@@ -2,6 +2,7 @@ import { Browser } from "@capacitor/browser";
 import { Capacitor } from "@capacitor/core";
 import { useCallback, useEffect, useState } from "react";
 import { useAndroidBackHandler } from "./androidBack";
+import { useConfirm } from "./ConfirmDialog";
 import { ServiceIcon } from "./icons";
 import {
   denyOmbiRequestDirect,
@@ -52,6 +53,7 @@ export function OmbiPanel({
   onBack,
   onOpenSettings,
 }: OmbiPanelProps) {
+  const confirm = useConfirm();
   const [mode, setMode] = useState<OmbiSearchMode>("media");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<OmbiSearchHit[]>([]);
@@ -93,7 +95,13 @@ export function OmbiPanel({
 
   const onDeny = async (row: OmbiRequestRow) => {
     if (busyKey) return;
-    if (!window.confirm(`Deny “${row.title}”?`)) return;
+    const ok = await confirm({
+      title: "Deny request?",
+      message: `Deny “${row.title}”?`,
+      confirmLabel: "Deny",
+      danger: true,
+    });
+    if (!ok) return;
     setBusyKey(row.key);
     setError(null);
     try {

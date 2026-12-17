@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { useAndroidBackHandler } from "./androidBack";
+import { useConfirm } from "./ConfirmDialog";
 import {
   openPlaylistInVlc,
   openStreamExternally,
@@ -378,6 +379,7 @@ export function WorkoutsPanel({
   onOpenSettings,
   onHomeNetwork = null,
 }: WorkoutsPanelProps) {
+  const confirm = useConfirm();
   const hubUrl = service.url;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -496,9 +498,12 @@ export function WorkoutsPanel({
         awayFromHome &&
         targetId !== LOCAL_CLIENT_ID
       ) {
-        const ok = window.confirm(
-          "You don’t appear to be on the home network. Casting to TVs/speakers remotely can interrupt family devices.\n\nPlay on This device instead?",
-        );
+        const ok = await confirm({
+          title: "Away from home",
+          message:
+            "You don’t appear to be on the home network. Casting to TVs/speakers remotely can interrupt family devices. Play on This device instead?",
+          confirmLabel: "Play on this device",
+        });
         if (!ok) return;
         targetId = LOCAL_CLIENT_ID;
         setClientId(LOCAL_CLIENT_ID);

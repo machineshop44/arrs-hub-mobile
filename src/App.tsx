@@ -7,10 +7,14 @@ import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
   type TouchEvent as ReactTouchEvent,
 } from "react";
 import { ArrPanel } from "./ArrPanel";
 import { useAppActive } from "./appActive";
+import { useConfirm } from "./ConfirmDialog";
+import { ErrorBoundary } from "./ErrorBoundary";
+import { KeepAliveHost } from "./KeepAliveHost";
 import { setHubWidgetWol } from "./hubWidget";
 import { IconSettings, ServiceIcon } from "./icons";
 import { App as CapApp } from "@capacitor/app";
@@ -147,6 +151,13 @@ type Screen =
   | "downloads"
   | "web";
 
+type KeptPanelScreen = Exclude<Screen, "modules" | "settings" | "backup">;
+
+type KeptPanel = {
+  id: string;
+  screen: KeptPanelScreen;
+};
+
 /** *arr apps with a native ArrPanel (Prowlarr has its own ProwlarrPanel). */
 const NATIVE_ARR_IDS = new Set([
   "sonarr",
@@ -218,9 +229,11 @@ const MODULE_COPY: Record<string, string> = {
 const PULL_REFRESH_THRESHOLD = 72;
 
 export function App() {
+  const confirm = useConfirm();
   const [screen, setScreen] = useState<Screen>("modules");
   const [services, setServices] = useState<ServiceConfig[]>([]);
   const [health, setHealth] = useState<Record<string, ProbeResult>>({});
+  const [keptPanels, setKeptPanels] = useState<KeptPanel[]>([]);
   const [ready, setReady] = useState(false);
   /** False until first health wave finishes or boot timeout — avoids a frozen Home. */
   const [healthSettled, setHealthSettled] = useState(false);
@@ -555,9 +568,11 @@ export function App() {
       const curHost = hostFromUrlOrHost(currentHub);
       const newHost = hostFromUrlOrHost(proposedHub);
       if (curHost && newHost && curHost !== newHost) {
-        const ok = window.confirm(
-          `Update Hub host from ${curHost} to ${newHost}?`,
-        );
+        const ok = await confirm({
+          title: "Update Hub host?",
+          message: `Update Hub host from ${curHost} to ${newHost}?`,
+          confirmLabel: "Update host",
+        });
         if (!ok) return false;
       }
 
@@ -621,20 +636,20 @@ export function App() {
       }
       return true;
     },
-    [pathing, refreshHomeNet, services, wol],
+    [confirm, pathing, refreshHomeNet, services, wol],
   );
 
   const runExportConfig = async (redacted = false) => {
     if (transferBusy) return;
-    if (
-      !window.confirm(
-        redacted
-          ? "Export a redacted settings file (API keys, passwords, and Hub token blanked). Continue?"
-          : "Export includes API keys, passwords, and Hub API token. Only share with devices you trust.\n\nContinue with full export?",
-      )
-    ) {
-      return;
-    }
+    const ok = await confirm({
+      title: redacted ? "Export redacted settings?" : "Export full settings?",
+      message: redacted
+        ? "Export a redacted settings file (API keys, passwords, and Hub token blanked). Continue?"
+        : "Export includes API keys, passwords, and Hub API token. Only share with devices you trust. Continue with full export?",
+      confirmLabel: redacted ? "Export redacted" : "Export full",
+      danger: !redacted,
+    });
+    if (!ok) return;
     setTransferBusy(true);
     setTransferMessage(null);
     try {
@@ -752,6 +767,11 @@ export function App() {
       setDrawer(false);
       setArrInitialTab(undefined);
       setActive(withEffectiveUrlRef.current(svc));
+      setKeptPanels((prev) =>
+        prev.some((p) => p.id === "photo-dump")
+          ? prev
+          : [...prev, { id: "photo-dump", screen: "photo-dump" }],
+      );
       setScreen("photo-dump");
     };
 
@@ -813,9 +833,12 @@ export function App() {
     const preferHub =
       status.onHomeNetwork === false && Boolean(wol.hubUrl.trim());
     if (status.warnRemote && !preferHub) {
-      const proceed = window.confirm(
-        `${status.message}\n\nSend Wake-on-LAN to ${wolTargetLabel(targetKey)} anyway? Direct magic packets only work on home LAN / VPN. Hub relay needs Arrs Hub reachable and awake.`,
-      );
+      const proceed = await confirm({
+        title: `Wake ${wolTargetLabel(targetKey)}?`,
+        message: `${status.message}\n\nSend Wake-on-LAN anyway? Direct magic packets only work on home LAN / VPN. Hub relay needs Arrs Hub reachable and awake.`,
+        confirmLabel: "Send wake",
+        danger: true,
+      });
       if (!proceed) return;
     }
     setWakeBusyTarget(targetKey);
@@ -1197,6 +1220,21 @@ export function App() {
     });
   };
 
+  const goHome = useCallback(() => {
+    setActive(null);
+    setArrInitialTab(undefined);
+    setScreen("modules");
+  }, []);
+
+  const rememberPanel = useCallback((id: string, panelScreen: KeptPanelScreen) => {
+    setKeptPanels((prev) => {
+      const existing = prev.find((p) => p.id === id);
+      if (!existing) return [...prev, { id, screen: panelScreen }];
+      if (existing.screen === panelScreen) return prev;
+      return prev.map((p) => (p.id === id ? { ...p, screen: panelScreen } : p));
+    });
+  }, []);
+
   const openModule = (
     service: ServiceConfig,
     opts?: { initialTab?: "library" | "search" | "calendar" | "missing" | "queue" },
@@ -1213,59 +1251,69 @@ export function App() {
     if (service.id === "tautulli") {
       setArrInitialTab(undefined);
       setActive(resolved);
+      rememberPanel(resolved.id, "tautulli");
       setScreen("tautulli");
       return;
     }
     if (service.id === "bazarr") {
       setArrInitialTab(undefined);
       setActive(resolved);
+      rememberPanel(resolved.id, "bazarr");
       setScreen("bazarr");
       return;
     }
     if (service.id === "ytarr") {
       setArrInitialTab(undefined);
       setActive(resolved);
+      rememberPanel(resolved.id, "ytarr");
       setScreen("ytarr");
       return;
     }
     if (service.id === "workouts") {
       setArrInitialTab(undefined);
       setActive(resolved);
+      rememberPanel(resolved.id, "workouts");
       setScreen("workouts");
       return;
     }
     if (service.id === "photo-dump") {
       setArrInitialTab(undefined);
       setActive(resolved);
+      rememberPanel(resolved.id, "photo-dump");
       setScreen("photo-dump");
       return;
     }
     if (service.id === "ombi") {
       setArrInitialTab(undefined);
       setActive(resolved);
+      rememberPanel(resolved.id, "ombi");
       setScreen("ombi");
       return;
     }
     if (service.id === "prowlarr") {
       setArrInitialTab(undefined);
       setActive(resolved);
+      rememberPanel(resolved.id, "prowlarr");
       setScreen("prowlarr");
       return;
     }
     if (isDownloadClient(service.id)) {
       setArrInitialTab(undefined);
       setActive(resolved);
+      rememberPanel(resolved.id, "downloads");
       setScreen("downloads");
       return;
     }
     if (NATIVE_ARR_IDS.has(service.id)) {
       setArrInitialTab(opts?.initialTab);
       setActive(resolved);
+      rememberPanel(resolved.id, "arr");
       setScreen("arr");
       return;
     }
     setArrInitialTab(undefined);
     setActive(resolved);
+    rememberPanel(resolved.id, "web");
     setScreen("web");
   };
 
@@ -1379,316 +1427,289 @@ export function App() {
     );
   }
 
-  if (screen === "arr" && active) {
-    return (
-      <ArrPanel
-        key={`${active.id}-${arrInitialTab ?? "library"}`}
-        service={active}
-        initialTab={arrInitialTab}
-        onBack={() => {
-          setActive(null);
-          setArrInitialTab(undefined);
-          setScreen("modules");
-        }}
-      />
-    );
-  }
+  const onlineCount = modules.filter((m) => health[m.id]?.up === true).length;
+  const offlineCount = modules.filter((m) => health[m.id]?.up === false).length;
+  const plexForTautulli = services.find((s) => s.id === "plex" && s.enabled);
 
-  if (screen === "tautulli" && active) {
-    const plex = services.find((s) => s.id === "plex" && s.enabled);
-    return (
-      <TautulliPanel
-        service={active}
-        plexService={plex ? withEffectiveUrl(plex) : undefined}
-        onBack={() => {
-          setActive(null);
-          setScreen("modules");
-        }}
-        onOpenSettings={() => setScreen("settings")}
-      />
-    );
-  }
-
-  if (screen === "prowlarr" && active) {
-    return (
-      <ProwlarrPanel
-        service={active}
-        onBack={() => {
-          setActive(null);
-          setScreen("modules");
-        }}
-        onOpenSettings={() => setScreen("settings")}
-        onOpenWeb={() => setScreen("web")}
-      />
-    );
-  }
-
-  if (screen === "downloads" && active) {
-    return (
-      <DownloadsPanel
-        service={active}
-        onBack={() => {
-          setActive(null);
-          setScreen("modules");
-        }}
-        onOpenSettings={() => setScreen("settings")}
-        onOpenWeb={() => setScreen("web")}
-      />
-    );
-  }
-
-  if (screen === "bazarr" && active) {
-    return (
-      <BazarrPanel
-        service={active}
-        onBack={() => {
-          setActive(null);
-          setScreen("modules");
-        }}
-        onOpenSettings={() => setScreen("settings")}
-      />
-    );
-  }
-
-  if (screen === "ytarr" && active) {
-    return (
-      <YtarrPanel
-        service={active}
-        onBack={() => {
-          setActive(null);
-          setScreen("modules");
-        }}
-        onOpenSettings={() => setScreen("settings")}
-      />
-    );
-  }
-
-  if (screen === "workouts" && active) {
-    return (
-      <WorkoutsPanel
-        service={active}
-        onBack={() => {
-          setActive(null);
-          setScreen("modules");
-        }}
-        onOpenSettings={() => setScreen("settings")}
-        onHomeNetwork={homeNet?.onHomeNetwork ?? null}
-      />
-    );
-  }
-
-  if (screen === "photo-dump" && active) {
-    return (
-      <PhotoDumpPanel
-        service={active}
-        pathHint={pathHintLabel(connectionMode)}
-        onBack={() => {
-          setActive(null);
-          setScreen("modules");
-        }}
-        onOpenSettings={() => setScreen("settings")}
-        onApiKeyChange={(apiKey) => {
-          setServices((prev) => {
-            const next = prev.map((s) =>
-              s.id === "photo-dump" ? { ...s, apiKey } : s,
+  const keptPanelNodes = keptPanels.map((entry) => {
+    const raw = services.find((s) => s.id === entry.id);
+    if (!raw) return null;
+    const service = withEffectiveUrl(raw);
+    const show = screen === entry.screen && active?.id === entry.id;
+    let body: ReactNode = null;
+    if (entry.screen === "arr") {
+      body = (
+        <ArrPanel
+          service={service}
+          initialTab={show ? arrInitialTab : undefined}
+          panelActive={show}
+          onBack={goHome}
+        />
+      );
+    } else if (entry.screen === "tautulli") {
+      body = (
+        <TautulliPanel
+          service={service}
+          plexService={plexForTautulli ? withEffectiveUrl(plexForTautulli) : undefined}
+          panelActive={show}
+          onBack={goHome}
+          onOpenSettings={() => setScreen("settings")}
+        />
+      );
+    } else if (entry.screen === "prowlarr") {
+      body = (
+        <ProwlarrPanel
+          service={service}
+          onBack={goHome}
+          onOpenSettings={() => setScreen("settings")}
+          onOpenWeb={() => {
+            rememberPanel(service.id, "web");
+            setActive(service);
+            setScreen("web");
+          }}
+        />
+      );
+    } else if (entry.screen === "downloads") {
+      body = (
+        <DownloadsPanel
+          service={service}
+          panelActive={show}
+          onBack={goHome}
+          onOpenSettings={() => setScreen("settings")}
+          onOpenWeb={() => {
+            rememberPanel(service.id, "web");
+            setActive(service);
+            setScreen("web");
+          }}
+        />
+      );
+    } else if (entry.screen === "bazarr") {
+      body = (
+        <BazarrPanel
+          service={service}
+          onBack={goHome}
+          onOpenSettings={() => setScreen("settings")}
+        />
+      );
+    } else if (entry.screen === "ytarr") {
+      body = (
+        <YtarrPanel
+          service={service}
+          onBack={goHome}
+          onOpenSettings={() => setScreen("settings")}
+        />
+      );
+    } else if (entry.screen === "workouts") {
+      body = (
+        <WorkoutsPanel
+          service={service}
+          onBack={goHome}
+          onOpenSettings={() => setScreen("settings")}
+          onHomeNetwork={homeNet?.onHomeNetwork ?? null}
+        />
+      );
+    } else if (entry.screen === "photo-dump") {
+      body = (
+        <PhotoDumpPanel
+          service={service}
+          pathHint={pathHintLabel(connectionMode)}
+          onBack={goHome}
+          onOpenSettings={() => setScreen("settings")}
+          onApiKeyChange={(apiKey) => {
+            setServices((prev) => {
+              const next = prev.map((s) =>
+                s.id === "photo-dump" ? { ...s, apiKey } : s,
+              );
+              void saveServices(next);
+              return next;
+            });
+            setActive((prev) =>
+              prev?.id === "photo-dump" ? { ...prev, apiKey } : prev,
             );
-            void saveServices(next);
-            return next;
-          });
-          setActive((prev) =>
-            prev?.id === "photo-dump" ? { ...prev, apiKey } : prev,
-          );
-          void savePhotoDumpApiKey(apiKey);
-        }}
-        onSetupApplied={applyPhotoDumpSetup}
-        hubVersion={hubVersion}
-        sharedItems={sharedPhotoDumpItems}
-        onSharedItemsConsumed={() => setSharedPhotoDumpItems([])}
-      />
-    );
-  }
-
-  if (screen === "ombi" && active) {
+            void savePhotoDumpApiKey(apiKey);
+          }}
+          onSetupApplied={applyPhotoDumpSetup}
+          hubVersion={hubVersion}
+          sharedItems={sharedPhotoDumpItems}
+          onSharedItemsConsumed={() => setSharedPhotoDumpItems([])}
+        />
+      );
+    } else if (entry.screen === "ombi") {
+      body = (
+        <OmbiPanel
+          service={service}
+          onBack={goHome}
+          onOpenSettings={() => setScreen("settings")}
+        />
+      );
+    } else if (entry.screen === "web") {
+      body = <WebPanel service={service} onBack={goHome} />;
+    }
+    if (!body) return null;
     return (
-      <OmbiPanel
-        service={active}
-        onBack={() => {
-          setActive(null);
-          setScreen("modules");
-        }}
-        onOpenSettings={() => setScreen("settings")}
-      />
+      <KeepAliveHost key={entry.id} show={show}>
+        <ErrorBoundary label={service.name} onBack={goHome}>
+          {body}
+        </ErrorBoundary>
+      </KeepAliveHost>
     );
-  }
+  });
 
-  if (screen === "web" && active) {
-    return (
-      <WebPanel
-        service={active}
-        onBack={() => {
-          setActive(null);
-          setScreen("modules");
-        }}
-      />
-    );
-  }
+  return (
+    <>
+      {keptPanelNodes}
 
-  if (screen === "backup") {
-    return (
-      <div className="page luna-page">
-        <header className="luna-top">
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => {
-              setTransferMessage(null);
-              setShareMessage(null);
-              setScreen("settings");
-            }}
-          >
-            ←
-          </button>
-          <h1>Backup &amp; transfer</h1>
-          <div className="icon-btn" aria-hidden="true" />
-        </header>
-        <p className="hint">
-          Move this install to another device: send the APK, or export/import
-          the full settings snapshot (services, keys, WOL, LAN pathing, module
-          order).
-        </p>
+      {screen === "settings" ? (
+        <ErrorBoundary label="Settings" onBack={goHome}>
+          <SettingsPanel
+            services={services}
+            setServices={setServices}
+            persist={persist}
+            wol={wol}
+            setWol={setWol}
+            persistWol={persistWol}
+            persistWolFromBlur={persistWolFromBlur}
+            pathing={pathing}
+            setPathing={setPathing}
+            persistPathingFromBlur={persistPathingFromBlur}
+            connectionMode={connectionMode}
+            homeNet={homeNet}
+            hubApiToken={hubApiToken}
+            setHubApiToken={setHubApiToken}
+            revealedSecrets={revealedSecrets}
+            toggleSecret={toggleSecret}
+            applyPhotoDumpSetup={applyPhotoDumpSetup}
+            settingsNetworkOpen={settingsNetworkOpen}
+            setSettingsNetworkOpen={setSettingsNetworkOpen}
+            settingsWolOpen={settingsWolOpen}
+            setSettingsWolOpen={setSettingsWolOpen}
+            settingsWolAdvanced={settingsWolAdvanced}
+            setSettingsWolAdvanced={setSettingsWolAdvanced}
+            settingsServiceId={settingsServiceId}
+            setSettingsServiceId={setSettingsServiceId}
+            appVersion={appVersion}
+            setScreen={setScreen}
+            setShareMessage={setShareMessage}
+            setTransferMessage={setTransferMessage}
+          />
+        </ErrorBoundary>
+      ) : null}
 
-        <section className="card slim">
-          <div className="top-row">
-            <strong>Send APK</strong>
-          </div>
-          <p className="hint" style={{ padding: "0.35rem 0 0.55rem" }}>
-            Share the installed APK over Nearby Share, Bluetooth, Files, or
-            email. On the other device, open the file and tap Install.
-          </p>
-          <button
-            type="button"
-            className="btn primary"
-            style={{ width: "100%" }}
-            disabled={shareBusy}
-            onClick={() => {
-              void (async () => {
-                setShareBusy(true);
+      {screen === "backup" ? (
+        <div className="page luna-page">
+          <header className="luna-top">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => {
+                setTransferMessage(null);
                 setShareMessage(null);
-                try {
-                  await shareInstalledApk();
-                  setShareMessage("Share sheet opened.");
-                } catch (err) {
-                  setShareMessage(
-                    err instanceof Error
-                      ? err.message
-                      : "Could not share APK.",
-                  );
-                } finally {
-                  setShareBusy(false);
-                }
-              })();
-            }}
-          >
-            {shareBusy ? "Preparing APK…" : "Send APK"}
-          </button>
-          {shareMessage && (
-            <p className="hint" style={{ padding: "0.45rem 0 0" }}>
-              {shareMessage}
-            </p>
-          )}
-        </section>
-
-        <section className="card slim">
-          <div className="top-row">
-            <strong>Settings file</strong>
-          </div>
-          <p className="hint" style={{ padding: "0.35rem 0 0.55rem" }}>
-            Export writes a JSON file with every persisted preference. Import
-            restores it and refreshes Settings immediately.
+                setScreen("settings");
+              }}
+            >
+              ←
+            </button>
+            <h1>Backup &amp; transfer</h1>
+            <div className="icon-btn" aria-hidden="true" />
+          </header>
+          <p className="hint">
+            Move this install to another device: send the APK, or export/import
+            the full settings snapshot (services, keys, WOL, LAN pathing, module
+            order).
           </p>
-          <div className="transfer-actions">
+
+          <section className="card slim">
+            <div className="top-row">
+              <strong>Send APK</strong>
+            </div>
+            <p className="hint" style={{ padding: "0.35rem 0 0.55rem" }}>
+              Share the installed APK over Nearby Share, Bluetooth, Files, or
+              email. On the other device, open the file and tap Install.
+            </p>
             <button
               type="button"
               className="btn primary"
-              disabled={transferBusy}
-              onClick={() => void runExportConfig(false)}
+              style={{ width: "100%" }}
+              disabled={shareBusy}
+              onClick={() => {
+                void (async () => {
+                  setShareBusy(true);
+                  setShareMessage(null);
+                  try {
+                    await shareInstalledApk();
+                    setShareMessage("Share sheet opened.");
+                  } catch (err) {
+                    setShareMessage(
+                      err instanceof Error
+                        ? err.message
+                        : "Could not share APK.",
+                    );
+                  } finally {
+                    setShareBusy(false);
+                  }
+                })();
+              }}
             >
-              {transferBusy ? "Working…" : "Export / share settings"}
+              {shareBusy ? "Preparing APK…" : "Send APK"}
             </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={transferBusy}
-              onClick={() => void runExportConfig(true)}
-            >
-              Export redacted
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={transferBusy}
-              onClick={() => importFileRef.current?.click()}
-            >
-              Import settings file
-            </button>
-          </div>
-          <input
-            ref={importFileRef}
-            type="file"
-            accept="application/json,.json,text/plain"
-            style={{ display: "none" }}
-            onChange={(e) => void runImportFile(e.target.files?.[0])}
-          />
-          {transferMessage && (
-            <p className="hint" style={{ padding: "0.45rem 0 0" }}>
-              {transferMessage}
+            {shareMessage && (
+              <p className="hint" style={{ padding: "0.45rem 0 0" }}>
+                {shareMessage}
+              </p>
+            )}
+          </section>
+
+          <section className="card slim">
+            <div className="top-row">
+              <strong>Settings file</strong>
+            </div>
+            <p className="hint" style={{ padding: "0.35rem 0 0.55rem" }}>
+              Export writes a JSON file with every persisted preference. Import
+              restores it and refreshes Settings immediately.
             </p>
-          )}
-        </section>
-      </div>
-    );
-  }
+            <div className="transfer-actions">
+              <button
+                type="button"
+                className="btn primary"
+                disabled={transferBusy}
+                onClick={() => void runExportConfig(false)}
+              >
+                {transferBusy ? "Working…" : "Export / share settings"}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={transferBusy}
+                onClick={() => void runExportConfig(true)}
+              >
+                Export redacted
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={transferBusy}
+                onClick={() => importFileRef.current?.click()}
+              >
+                Import settings file
+              </button>
+            </div>
+            <input
+              ref={importFileRef}
+              type="file"
+              accept="application/json,.json,text/plain"
+              style={{ display: "none" }}
+              onChange={(e) => void runImportFile(e.target.files?.[0])}
+            />
+            {transferMessage && (
+              <p className="hint" style={{ padding: "0.45rem 0 0" }}>
+                {transferMessage}
+              </p>
+            )}
+          </section>
+        </div>
+      ) : null}
 
-  if (screen === "settings") {
-    return (
-      <SettingsPanel
-        services={services}
-        setServices={setServices}
-        persist={persist}
-        wol={wol}
-        setWol={setWol}
-        persistWol={persistWol}
-        persistWolFromBlur={persistWolFromBlur}
-        pathing={pathing}
-        setPathing={setPathing}
-        persistPathingFromBlur={persistPathingFromBlur}
-        connectionMode={connectionMode}
-        homeNet={homeNet}
-        hubApiToken={hubApiToken}
-        setHubApiToken={setHubApiToken}
-        revealedSecrets={revealedSecrets}
-        toggleSecret={toggleSecret}
-        applyPhotoDumpSetup={applyPhotoDumpSetup}
-        settingsNetworkOpen={settingsNetworkOpen}
-        setSettingsNetworkOpen={setSettingsNetworkOpen}
-        settingsWolOpen={settingsWolOpen}
-        setSettingsWolOpen={setSettingsWolOpen}
-        settingsWolAdvanced={settingsWolAdvanced}
-        setSettingsWolAdvanced={setSettingsWolAdvanced}
-        settingsServiceId={settingsServiceId}
-        setSettingsServiceId={setSettingsServiceId}
-        appVersion={appVersion}
-        setScreen={setScreen}
-        setShareMessage={setShareMessage}
-        setTransferMessage={setTransferMessage}
-      />
-    );
-  }
-
-  const onlineCount = modules.filter((m) => health[m.id]?.up === true).length;
-  const offlineCount = modules.filter((m) => health[m.id]?.up === false).length;
-
-  return (
+      <KeepAliveHost show={screen === "modules"}>
     <div
       className="page luna-page home-page"
       onTouchStart={onHomeTouchStart}
@@ -1708,19 +1729,9 @@ export function App() {
         <div className="drawer-head">
           <strong>{APP_NAME}</strong>
         </div>
-        {modules.map((service) => (
-          <button
-            key={service.id}
-            type="button"
-            className="drawer-item"
-            onClick={() => openModule(service)}
-          >
-            <span style={{ display: "inline-flex" }}>
-              <ServiceIcon id={service.id} color={service.color} size={18} />
-            </span>{" "}
-            {service.name}
-          </button>
-        ))}
+        <p className="hint drawer-hint">
+          Modules stay on Home. Use Settings for URLs and keys.
+        </p>
         <button
           type="button"
           className="drawer-item"
@@ -1730,6 +1741,18 @@ export function App() {
           }}
         >
           Settings
+        </button>
+        <button
+          type="button"
+          className="drawer-item"
+          onClick={() => {
+            setDrawer(false);
+            setTransferMessage(null);
+            setShareMessage(null);
+            setScreen("backup");
+          }}
+        >
+          Backup &amp; transfer
         </button>
       </aside>
 
@@ -1957,5 +1980,7 @@ export function App() {
         </>
       )}
     </div>
+      </KeepAliveHost>
+    </>
   );
 }

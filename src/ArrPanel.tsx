@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAndroidBackHandler } from "./androidBack";
+import { useConfirm } from "./ConfirmDialog";
 import {
   addAndSearch,
   albumsFromLookup,
@@ -70,6 +71,8 @@ interface ArrPanelProps {
   onBack: () => void;
   /** Open on this tab (e.g. queue from status chips → Activity). */
   initialTab?: Tab;
+  /** False while keep-alive host is hidden — pauses queue polling. */
+  panelActive?: boolean;
 }
 
 function libraryKindLabel(kind: ReturnType<typeof detectArrKind>): string {
@@ -200,11 +203,17 @@ export function ArrPanel({
   service,
   onBack,
   initialTab = "library",
+  panelActive = true,
 }: ArrPanelProps) {
+  const confirm = useConfirm();
   const kind = detectArrKind(service);
   const searchSupported = kind !== "unknown";
 
   const [tab, setTab] = useState<Tab>(initialTab);
+
+  useEffect(() => {
+    if (panelActive && initialTab) setTab(initialTab);
+  }, [panelActive, initialTab]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -276,7 +285,10 @@ export function ArrPanel({
     }
   }, [service]);
 
-  useActiveInterval(() => void refreshQueue(), tab === "queue" ? 10000 : null);
+  useActiveInterval(
+    () => void refreshQueue(),
+    panelActive && tab === "queue" ? 10000 : null,
+  );
 
   const runRowAction = async (key: string, action: () => Promise<string>) => {
     setBusyRow(key);
@@ -1690,10 +1702,18 @@ export function ArrPanel({
                       className="btn chip"
                       disabled={busyRow != null}
                       onClick={() => {
-                        if (!window.confirm(`Blocklist “${item.title}” and find another release?`)) return;
-                        void runRowAction(rowKey, () =>
-                          removeQueueItem(service, item, { blocklist: true }),
-                        );
+                        void (async () => {
+                          const ok = await confirm({
+                            title: "Blocklist and replace?",
+                            message: `Blocklist “${item.title}” and find another release?`,
+                            confirmLabel: "Blocklist + replace",
+                            danger: true,
+                          });
+                          if (!ok) return;
+                          void runRowAction(rowKey, () =>
+                            removeQueueItem(service, item, { blocklist: true }),
+                          );
+                        })();
                       }}
                     >
                       Blocklist + replace
@@ -1703,10 +1723,18 @@ export function ArrPanel({
                       className="btn chip danger"
                       disabled={busyRow != null}
                       onClick={() => {
-                        if (!window.confirm(`Remove “${item.title}” from the queue and download client?`)) return;
-                        void runRowAction(rowKey, () =>
-                          removeQueueItem(service, item, { blocklist: false }),
-                        );
+                        void (async () => {
+                          const ok = await confirm({
+                            title: "Remove from queue?",
+                            message: `Remove “${item.title}” from the queue and download client?`,
+                            confirmLabel: "Remove",
+                            danger: true,
+                          });
+                          if (!ok) return;
+                          void runRowAction(rowKey, () =>
+                            removeQueueItem(service, item, { blocklist: false }),
+                          );
+                        })();
                       }}
                     >
                       {busyRow === rowKey ? "…" : "Remove"}

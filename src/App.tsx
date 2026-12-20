@@ -135,6 +135,11 @@ import {
   type WolSettings,
   type WolTargetKey,
 } from "./wol";
+import {
+  initTransportPolicy,
+  insecureRemoteHosts,
+  saveAllowInsecureRemote,
+} from "./transportGuard";
 
 type Screen =
   | "modules"
@@ -253,6 +258,8 @@ export function App() {
     {},
   );
   const [hubApiToken, setHubApiToken] = useState("");
+  /** Owner override: allow plain http:// (with credentials) to non-LAN hosts. Default off. */
+  const [allowInsecureRemote, setAllowInsecureRemoteState] = useState(false);
   const [sharedPhotoDumpItems, setSharedPhotoDumpItems] = useState<
     PhotoDumpMediaItem[]
   >([]);
@@ -340,6 +347,12 @@ export function App() {
         s.id === "photo-dump" ? { ...s, apiKey: photoKey } : s,
       );
       if (photoKey) void savePhotoDumpApiKey(photoKey);
+      // Must run before any request: sets the cleartext policy (grandfathers existing remote-http setups once).
+      const allowInsecure = await initTransportPolicy([
+        ...merged.filter((s) => s.enabled).map((s) => s.url),
+        buildHubBaseUrl(wolSettings.hubUrl, wolSettings.hubPort),
+      ]);
+      setAllowInsecureRemoteState(allowInsecure);
       setServices(merged);
       setWol(wolSettings);
       setPathing(pathSettings);
@@ -1394,6 +1407,21 @@ export function App() {
 
   const hubBaseForChips = useMemo(() => resolveHubBase(), [resolveHubBase]);
 
+  const setAllowInsecureRemote = useCallback((next: boolean) => {
+    setAllowInsecureRemoteState(next);
+    void saveAllowInsecureRemote(next);
+  }, []);
+
+  /** Remote hosts whose credentials would travel over plain http:// (override ignored). */
+  const insecureExposure = useMemo(
+    () =>
+      insecureRemoteHosts([
+        ...services.filter((s) => s.enabled).map((s) => s.url),
+        buildHubBaseUrl(wol.hubUrl, wol.hubPort),
+      ]),
+    [services, wol.hubUrl, wol.hubPort],
+  );
+
   const connectionMode = resolveConnectionMode(
     "auto",
     homeNet?.onHomeNetwork ?? null,
@@ -1576,6 +1604,9 @@ export function App() {
             homeNet={homeNet}
             hubApiToken={hubApiToken}
             setHubApiToken={setHubApiToken}
+            allowInsecureRemote={allowInsecureRemote}
+            setAllowInsecureRemote={setAllowInsecureRemote}
+            insecureExposure={insecureExposure}
             revealedSecrets={revealedSecrets}
             toggleSecret={toggleSecret}
             applyPhotoDumpSetup={applyPhotoDumpSetup}
@@ -1804,6 +1835,33 @@ export function App() {
               : "Pull to refresh"}
         </span>
       </div>
+
+      {insecureExposure.length > 0 && (
+        <div className="home-security-banner" role="alert">
+          <strong>
+            {allowInsecureRemote
+              ? "API keys are sent unencrypted over the internet"
+              : "Remote hosts blocked (unencrypted http://)"}
+          </strong>
+          <span>
+            {insecureExposure.slice(0, 3).join(", ")}
+            {insecureExposure.length > 3 ? ` +${insecureExposure.length - 3} more` : ""}
+            {allowInsecureRemote
+              ? " — move to https:// or a VPN (Tailscale/WireGuard), then turn the override off in Settings → Network."
+              : " — use https:// or a VPN, or enable the override in Settings → Network."}
+          </span>
+          <button
+            type="button"
+            className="btn chip"
+            onClick={() => {
+              setSettingsNetworkOpen(true);
+              setScreen("settings");
+            }}
+          >
+            Open network settings
+          </button>
+        </div>
+      )}
 
       {showReconnectBanner && (
         <div className="home-reconnect-banner" role="status" aria-live="polite">

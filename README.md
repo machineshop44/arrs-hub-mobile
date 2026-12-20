@@ -15,7 +15,8 @@ and the app running on the tablet.
 2. **Open & edit** — tap a service to open it in-app; use **Browser** if embed is blocked
 3. **Settings** — URLs / optional API keys on the device
 
-Defaults use `http://67.84.101.14` (same remote host as Arrs Hub). Workouts / hub
+There is no built-in remote host: enter each service URL in Settings (for example
+`http://192.168.1.10:8989` on the LAN, or an `https://` / VPN address when away). Workouts / hub
 relay use **Settings → Network → Arrs Hub host + port** (default port `3000`).
 If desktop Arrs Hub can’t bind 3000, set `ARRS_HUB_PORT` / `PORT` on the PC and
 match that port in the mobile Network settings.
@@ -43,3 +44,22 @@ gradlew.bat :app:assembleDebug
 Output: `android/app/build/outputs/apk/debug/app-debug.apk`  
 Copy to Drive (and local `apks/`): `powershell -ExecutionPolicy Bypass -File scripts\publish-apk-to-drive.ps1`  
 (or pass `-Build` to assemble + publish). Destination: `G:\My Drive\apks\ArrsHubStatus-<version>(<code>).apk` only (older copies removed).
+
+## Security model (1.0.62)
+
+- **Cleartext policy.** Android's `network_security_config` cannot allow cleartext for "private
+  ranges only" (no CIDR support), so the platform permits cleartext and the app enforces the rule
+  itself (`src/transportGuard.ts`, mirrored in `NetworkPolicy.java` for native uploads). Plain
+  `http://` carrying an API key / token is only sent to localhost, RFC1918, link-local, Tailscale
+  (`100.64/10`, `*.ts.net`) and `*.local` / `*.lan` hosts. Anything else must be `https://`, or the
+  owner enables **Settings → Network → Allow insecure HTTP to remote hosts** (off on new installs).
+- **Secrets at rest.** API keys, passwords, the Hub token and the Photo Dump key live in
+  Keystore-backed AES-256-GCM storage (`SecureStore` plugin), not plain SharedPreferences. Existing
+  installs migrate once, verified, then the plaintext copy is deleted. The native upload queue
+  encrypts its stored headers the same way. Backups and device transfer are fully excluded.
+- **No keys in URLs.** Cover/poster images send `X-Api-Key` and render from `blob:` URLs. Tautulli
+  uses the header too (`?apikey=` only as a fallback for pre-2.18 servers).
+- **TLS.** System trust store only (no user CAs). Certificate pinning is deliberately not used:
+  hosts are user-entered and certificates rotate, so a pin would brick the app on renewal.
+- **No real hosts in the repo.** Scripts read the WAN host from `ARRS_REMOTE_HOST`; docs and tests use
+  the reserved `203.0.113.10`.

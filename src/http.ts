@@ -1,5 +1,6 @@
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { mergeHubAuthHeaders } from "./hubAuth";
+import { assertSecureTransport } from "./transportGuard";
 
 export type HttpResponse = {
   status: number;
@@ -41,6 +42,8 @@ export async function httpRequest(
     timeoutMs?: number;
   } = {},
 ): Promise<HttpResponse> {
+  // Requests carry API keys / tokens: refuse cleartext http:// to non-LAN, non-VPN hosts.
+  assertSecureTransport(url);
   const method = (options.method || "GET").toUpperCase();
   const headers = options.headers ?? {};
   const timeoutMs = options.timeoutMs ?? 20000;

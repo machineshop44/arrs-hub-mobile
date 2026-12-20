@@ -15,6 +15,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PhotoDumpSyncPlugin.class);
         registerPlugin(WindowFlagsPlugin.class);
         registerPlugin(HubWidgetPlugin.class);
+        registerPlugin(SecureStorePlugin.class);
         super.onCreate(savedInstanceState);
         deliverShareIntent(getIntent());
     }

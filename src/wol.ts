@@ -3,6 +3,7 @@ import { Network } from "@capacitor/network";
 import { Preferences } from "@capacitor/preferences";
 import { UdpSocket } from "capacitor-udp-socket";
 import { loadDevSeed } from "./devSeed";
+import { assertSecureTransport } from "./transportGuard";
 import {
   HubAuthError,
   isHubAuthFailure,
@@ -636,6 +637,7 @@ async function resolveHubPcId(
   const mac = normalizeMac(settings.mac);
   if (!mac) return null;
   try {
+    assertSecureTransport(hubBase);
     const res = await CapacitorHttp.get({
       url: `${hubBase}/api/watchdog/status`,
       headers: mergeHubAuthHeaders({ Accept: "application/json" }),
@@ -699,6 +701,7 @@ export async function sendHubWakeOnLan(
   }
 
   try {
+    assertSecureTransport(hubBase);
     const res = await CapacitorHttp.post({
       url: `${hubBase}/api/watchdog/wol`,
       headers: mergeHubAuthHeaders({ "Content-Type": "application/json" }),

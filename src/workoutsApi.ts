@@ -1,4 +1,5 @@
 import { normalizeBase } from "./http";
+import { insecureTransportHost } from "./transportGuard";
 import { httpRequest } from "./arrApi";
 import {
   HubAuthError,
@@ -498,7 +499,8 @@ function resolvePlaylistUrl(
 export function withHubAuthQuery(url: string): string {
   const trimmed = url.trim();
   const token = getHubApiTokenCache().trim();
-  if (!trimmed || !token) return trimmed;
+  // Never put the Hub token in a URL that would travel over cleartext off-LAN.
+  if (!trimmed || !token || insecureTransportHost(trimmed) !== null) return trimmed;
   try {
     const next = new URL(trimmed, "http://local.invalid");
     if (!next.pathname.includes("/api/")) return trimmed;
@@ -538,7 +540,11 @@ export function withVlcDirectStreamUrl(url: string): string {
     next.searchParams.set("mode", "direct");
     next.searchParams.set("player", "vlc");
     const token = getHubApiTokenCache().trim();
-    if (token && !next.searchParams.get("hubToken")) {
+    if (
+      token &&
+      insecureTransportHost(trimmed) === null &&
+      !next.searchParams.get("hubToken")
+    ) {
       next.searchParams.set("hubToken", token);
     }
     if (trimmed.startsWith("/")) {

@@ -1,5 +1,6 @@
 import { normalizeBase } from "./http";
 import { httpRequest } from "./arrApi";
+import { authenticatedImageUrl } from "./mediaUrl";
 import type { ServiceConfig } from "./services";
 
 function ytarrHeaders(service: ServiceConfig): Record<string, string> {
@@ -142,10 +143,8 @@ export type YtarrSearchHit = {
 };
 
 export function posterUrl(service: ServiceConfig, sourceId: number): string {
-  const base = normalizeBase(service.url);
-  const key = service.apiKey.trim();
-  const qs = key ? `?apikey=${encodeURIComponent(key)}` : "";
-  return `${base}/api/sources/${sourceId}/poster${qs}`;
+  // The key is sent as X-Api-Key by the image resolver (same header every other Ytarr call uses).
+  return authenticatedImageUrl(service, `/api/sources/${sourceId}/poster`);
 }
 
 export async function fetchYtarrHealth(service: ServiceConfig): Promise<YtarrHealth> {

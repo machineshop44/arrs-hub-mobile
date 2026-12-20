@@ -119,6 +119,10 @@ export type SettingsPanelProps = {
   homeNet: HomeNetworkStatus | null;
   hubApiToken: string;
   setHubApiToken: Dispatch<SetStateAction<string>>;
+  allowInsecureRemote: boolean;
+  setAllowInsecureRemote: (next: boolean) => void;
+  /** Configured remote hosts that are plain http:// (credentials unencrypted). */
+  insecureExposure: string[];
   revealedSecrets: Record<string, boolean>;
   toggleSecret: (key: string) => void;
   applyPhotoDumpSetup: (
@@ -153,6 +157,9 @@ export function SettingsPanel({
   homeNet,
   hubApiToken,
   setHubApiToken,
+  allowInsecureRemote,
+  setAllowInsecureRemote,
+  insecureExposure,
   revealedSecrets,
   toggleSecret,
   applyPhotoDumpSetup,
@@ -431,6 +438,28 @@ export function SettingsPanel({
               workouts. Leave blank until Hub enables hub-auth — current Hub
               still works without it.
             </p>
+            <label className="settings-toggle-row">
+              <input
+                type="checkbox"
+                checked={allowInsecureRemote}
+                onChange={(e) => setAllowInsecureRemote(e.target.checked)}
+              />
+              <span>
+                <strong>Allow insecure HTTP to remote hosts</strong>
+                <span className="hint">
+                  Off (recommended): API keys and tokens are only sent over https://
+                  or to your LAN / VPN (192.168.x, 10.x, 172.16-31.x, Tailscale,
+                  *.local). On: plain http:// to public addresses is allowed and
+                  anyone on the path can read your keys.
+                </span>
+              </span>
+            </label>
+            {allowInsecureRemote && insecureExposure.length > 0 ? (
+              <p className="hint wol-warn" style={{ padding: "0.35rem 0 0" }}>
+                Currently unencrypted to: {insecureExposure.join(", ")}. Switch these
+                to https:// or a VPN, then turn this off.
+              </p>
+            ) : null}
             {isWanHubUrl(wol.hubUrl) && !hubApiToken.trim() ? (
               <p className="hint wol-warn" style={{ padding: "0.35rem 0 0" }}>
                 Hub host looks like a public WAN address and no Hub API token

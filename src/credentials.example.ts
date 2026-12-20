@@ -10,8 +10,8 @@ const seed: CredentialSeed = {
   // sonarr: { apiKey: "…" },
   // radarr: { apiKey: "…" },
   // qbittorrent: { username: "admin", password: "…" },
-  // ytarr: { url: "http://67.84.101.14:8199", apiKey: "…" },
-  // flaresolverr: { url: "http://67.84.101.14:8191" },
+  // ytarr: { url: "http://203.0.113.10:8199", apiKey: "…" },
+  // flaresolverr: { url: "http://203.0.113.10:8191" },
   // workouts: { url: "http://192.168.1.10" }, // Arrs Hub host; port via Settings → Network
 };
 

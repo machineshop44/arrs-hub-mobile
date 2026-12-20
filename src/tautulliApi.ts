@@ -1,8 +1,26 @@
 import { httpRequest, normalizeBase } from "./http";
+import { authenticatedImageUrl } from "./mediaUrl";
 import type { ServiceConfig } from "./services";
 
-async function httpGet(url: string, timeoutMs = 12000) {
-  return httpRequest(url, { timeoutMs });
+/**
+ * Tautulli >= 2.18 accepts the key as an `X-Api-Key` header (preferred: keeps it out of URLs,
+ * logs and Referer). Older builds only understand `?apikey=`, so that is a legacy fallback used
+ * solely when the header attempt is rejected with 401 — still subject to the transport guard.
+ */
+async function tautulliGet(
+  service: ServiceConfig,
+  params: Record<string, string>,
+  timeoutMs = 12000,
+) {
+  const base = normalizeBase(service.url);
+  const key = service.apiKey.trim();
+  const url = `${base}/api/v2?${new URLSearchParams(params).toString()}`;
+  const res = await httpRequest(url, {
+    headers: { Accept: "application/json", "X-Api-Key": key },
+    timeoutMs,
+  });
+  if (res.status !== 401) return res;
+  return httpRequest(`${url}&apikey=${encodeURIComponent(key)}`, { timeoutMs });
 }
 
 export type TautulliSession = {
@@ -111,7 +129,6 @@ export function tautulliImageUrl(
   if (/^https?:\/\//i.test(img)) return img;
 
   const params = new URLSearchParams({
-    apikey: key,
     cmd: "pms_image_proxy",
     width: String(opts.width ?? 300),
     height: String(opts.height ?? 450),
@@ -126,7 +143,8 @@ export function tautulliImageUrl(
     return undefined;
   }
 
-  return `${base}/api/v2?${params.toString()}`;
+  // Key travels as an X-Api-Key header via the image resolver, never in the URL.
+  return authenticatedImageUrl(service, `/api/v2?${params.toString()}`);
 }
 
 function episodeSubtitle(row: Record<string, unknown>): string {
@@ -307,7 +325,6 @@ function mapSession(
 export async function fetchTautulliActivity(
   service: ServiceConfig,
 ): Promise<TautulliHome> {
-  const base = normalizeBase(service.url);
   const key = service.apiKey.trim();
   if (!key) {
     return {
@@ -319,9 +336,8 @@ export async function fetchTautulliActivity(
     };
   }
 
-  const url = `${base}/api/v2?apikey=${encodeURIComponent(key)}&cmd=get_activity`;
   try {
-    const res = await httpGet(url);
+    const res = await tautulliGet(service, { cmd: "get_activity" });
     if (res.status >= 400) {
       return {
         ok: false,
@@ -382,8 +398,7 @@ async function tautulliCmd(
   const base = normalizeBase(service.url);
   const key = service.apiKey.trim();
   if (!base || !key) throw new Error("Add your Tautulli URL and API key in Settings.");
-  const qs = new URLSearchParams({ apikey: key, cmd, ...params });
-  const res = await httpGet(`${base}/api/v2?${qs.toString()}`);
+  const res = await tautulliGet(service, { cmd, ...params });
   if (res.status >= 400) throw new Error(`Tautulli HTTP ${res.status}`);
   const payload = res.data as {
     response?: { result?: string; message?: string; data?: unknown };

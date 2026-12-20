@@ -152,6 +152,13 @@ public class PhotoDumpUploadWorker extends Worker {
             fail(ctx, id, "No upload URL — open Photo Dump and upload once to save Hub settings.");
             return true;
         }
+        try {
+            // Never send the API key / hub token over cleartext to a non-LAN host.
+            NetworkPolicy.requireSecureTransport(ctx, url);
+        } catch (java.io.IOException blocked) {
+            fail(ctx, id, blocked.getMessage());
+            return true;
+        }
         final Uri uri;
         try {
             uri = PhotoDumpUploader.requireAllowedMediaUri(item.optString("uri"));

@@ -39,7 +39,13 @@ const ytarrConfigCandidates = [
   path.join(root, "..", "ytarr", "config.yaml"),
 ];
 
-const REMOTE_HOST = "http://67.84.101.14";
+/**
+ * Public/WAN base of the Hub host, e.g. `http://hub.example.net`. Never hard-coded in the
+ * repo: pass it via the environment (`ARRS_REMOTE_HOST=http://203.0.113.10`). Without it, URLs that
+ * the Hub data files do not already provide are left blank so the app starts unconfigured.
+ */
+const REMOTE_HOST = String(process.env.ARRS_REMOTE_HOST || "").trim().replace(/\/+$/, "");
+const remote = (port) => (REMOTE_HOST ? `${REMOTE_HOST}:${port}` : "");
 
 function readJson(filePath) {
   if (!fs.existsSync(filePath)) return null;
@@ -94,46 +100,46 @@ const seed = { ...loadExistingSeed(outPath) };
 
 if (sync.sonarr?.apiKey) {
   seed.sonarr = {
-    url: sync.sonarr.baseUrl || `${REMOTE_HOST}:8989`,
+    url: sync.sonarr.baseUrl || remote(8989),
     apiKey: sync.sonarr.apiKey,
   };
 }
 if (sync.radarr?.apiKey) {
   seed.radarr = {
-    url: sync.radarr.baseUrl || `${REMOTE_HOST}:7878`,
+    url: sync.radarr.baseUrl || remote(7878),
     apiKey: sync.radarr.apiKey,
   };
 }
 if (sync.bazarr?.apiKey) {
   seed.bazarr = {
-    url: sync.bazarr.baseUrl || `${REMOTE_HOST}:6767`,
+    url: sync.bazarr.baseUrl || remote(6767),
     apiKey: sync.bazarr.apiKey,
   };
 }
 if (sync.ytarr?.apiKey || sync.ytarr?.api_key) {
   seed.ytarr = {
-    url: sync.ytarr.baseUrl || sync.ytarr.url || `${REMOTE_HOST}:8199`,
+    url: sync.ytarr.baseUrl || sync.ytarr.url || remote(8199),
     apiKey: sync.ytarr.apiKey || sync.ytarr.api_key,
   };
 }
 
 // FlareSolverr has no API key — seed remote URL so Settings/Home match hub.
-if (!seed.flaresolverr?.url) {
-  seed.flaresolverr = { url: `${REMOTE_HOST}:8191` };
+if (REMOTE_HOST && !seed.flaresolverr?.url) {
+  seed.flaresolverr = { url: remote(8191) };
 }
 
 for (const candidate of workoutCandidates) {
   const workout = readJson(candidate);
   if (workout?.plexToken) {
     seed.plex = {
-      url: String(workout.plexBaseUrl || workout.plexUrl || `${REMOTE_HOST}:32400`)
+      url: String(workout.plexBaseUrl || workout.plexUrl || remote(32400))
         .trim()
         .replace(/\/web\/?$/, ""),
       apiKey: workout.plexToken,
     };
     // Workouts module talks to Arrs Hub (token stays server-side). Seed hub URL only.
     if (!seed.workouts?.url) {
-      seed.workouts = { url: `${REMOTE_HOST}:3000` };
+      seed.workouts = { url: remote(3000) };
     }
     break;
   }
@@ -151,7 +157,7 @@ for (const candidate of ytarrConfigCandidates) {
   const url =
     host && host !== "127.0.0.1" && host !== "localhost"
       ? `http://${host}:${port}`
-      : `${REMOTE_HOST}:${port}`;
+      : remote(port);
   seed.ytarr = { url, apiKey };
   ytarrConfigPath = candidate;
   console.log("Ytarr API key from", candidate, `(${apiKey.length} chars)`);

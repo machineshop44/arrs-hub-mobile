@@ -13,11 +13,15 @@ const config: CapacitorConfig = {
   webDir: "dist",
   server: {
     androidScheme: "https",
-    cleartext: true,
+    // Cleartext is only needed for the dev live-reload server; production builds are https-only
+    // for the WebView. LAN http to the *arr services goes through native CapacitorHttp, whose policy
+    // is android/app/src/main/res/xml/network_security_config.xml (+ src/transportGuard.ts).
+    cleartext: Boolean(liveUrl),
     ...(liveUrl ? { url: liveUrl } : {}),
   },
   android: {
-    allowMixedContent: true,
+    // Native HTTP (CapacitorHttp) is not subject to WebView mixed-content rules, so this stays off.
+    allowMixedContent: false,
     // Android 15+ draws edge-to-edge; inset the WebView so UI sits below
     // the status bar / above the nav bar (same idea as Ava's statusBarsPadding).
     adjustMarginsForEdgeToEdge: "force",

@@ -12,7 +12,7 @@ describe("workout media auth URLs", () => {
   });
 
   it("leaves URLs unchanged when no Hub token is set", () => {
-    const url = "http://hub.example:3000/api/workouts/media/42";
+    const url = "http://192.168.1.20:3000/api/workouts/media/42";
     expect(withHubAuthQuery(url)).toBe(url);
     expect(withVlcDirectStreamUrl(url)).toContain("mode=direct");
     expect(withVlcDirectStreamUrl(url)).not.toContain("hubToken=");
@@ -20,7 +20,7 @@ describe("workout media auth URLs", () => {
 
   it("appends hubToken for Hub API media URLs", () => {
     setHubApiTokenCache("secret-token");
-    const url = "http://hub.example:3000/api/workouts/media/42";
+    const url = "http://192.168.1.20:3000/api/workouts/media/42";
     const withAuth = withHubAuthQuery(url);
     expect(withAuth).toContain("hubToken=secret-token");
     const vlc = withVlcDirectStreamUrl(url);
@@ -35,12 +35,12 @@ describe("workout media auth URLs", () => {
       {
         title: "Warm",
         ratingKey: "1",
-        url: "http://hub.example:3000/api/workouts/media/1",
+        url: "http://192.168.1.20:3000/api/workouts/media/1",
       },
       {
         title: "Day",
         ratingKey: "2",
-        url: "http://hub.example:3000/api/workouts/media/2",
+        url: "http://192.168.1.20:3000/api/workouts/media/2",
       },
     ]);
     expect(items.every((i) => i.url.includes("hubToken=tok"))).toBe(true);

@@ -8,7 +8,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const REMOTE = "http://67.84.101.14";
+/** WAN base for services that have no explicit URL. Supply via ARRS_REMOTE_HOST; never hard-code. */
+const REMOTE = String(process.env.ARRS_REMOTE_HOST || "").trim().replace(/\/+$/, "");
 const DEFAULTS = [
   ["sonarr", `${REMOTE}:8989`, true],
   ["radarr", `${REMOTE}:7878`, true],
@@ -96,7 +97,7 @@ const services = DEFAULTS.map(([id, defaultUrl, enabled]) => {
   const extra = seed[id] || {};
   return {
     id,
-    url: String(extra.url || defaultUrl).trim(),
+    url: String(extra.url || (defaultUrl.startsWith(":") ? "" : defaultUrl)).trim(),
     apiKey: String(extra.apiKey || "").trim(),
     username: String(extra.username || "").trim(),
     password: String(extra.password || "").trim(),

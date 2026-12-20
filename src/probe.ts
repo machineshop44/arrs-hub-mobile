@@ -2,6 +2,12 @@ import { Preferences } from "@capacitor/preferences";
 import { loadDevSeed } from "./devSeed";
 import { hubGetJson, httpRequest, normalizeBase } from "./http";
 import { mergeHubAuthHeaders, isHubAuthFailure } from "./hubAuth";
+import { secureGet, secureSet } from "./secureStorage";
+import {
+  resolveServiceSecrets,
+  SERVICE_SECRETS_KEY,
+  splitServiceSecrets,
+} from "./serviceSecrets";
 import {
   arrApiVersion,
   buildDefaultConfigs,
@@ -432,17 +438,30 @@ export async function loadServices(): Promise<ServiceConfig[]> {
     if (!value) return defaults;
     const parsed = JSON.parse(value) as ServiceConfig[];
     if (!Array.isArray(parsed) || parsed.length === 0) return defaults;
+    // Credentials live in Keystore-backed storage; pre-1.0.62 installs still carry them in this
+    // plaintext JSON, so migrate once (verified) and then blank the plaintext copy.
+    const { secrets, migrated } = await resolveServiceSecrets(parsed, {
+      get: secureGet,
+      set: secureSet,
+    });
+    if (migrated) {
+      await Preferences.set({
+        key: SERVICES_STORAGE_KEY,
+        value: JSON.stringify(splitServiceSecrets(parsed).publicServices),
+      });
+    }
     const byId = new Map(parsed.map((s) => [s.id, s]));
     return defaults.map((def) => {
       const saved = byId.get(def.id);
       if (!saved) return def;
+      const secret = secrets[def.id];
       return {
         ...def,
         // Use ?? so an intentionally blank URL is not restored to a default host.
         url: saved.url ?? def.url,
-        apiKey: saved.apiKey ?? def.apiKey,
-        username: saved.username ?? def.username,
-        password: saved.password ?? def.password,
+        apiKey: secret?.apiKey ?? saved.apiKey ?? def.apiKey,
+        username: secret?.username ?? saved.username ?? def.username,
+        password: secret?.password ?? saved.password ?? def.password,
         enabled: saved.enabled,
         // Always use catalog brand color / probe / auth
         color: def.color,
@@ -461,9 +480,12 @@ export async function loadServices(): Promise<ServiceConfig[]> {
 }
 
 export async function saveServices(services: ServiceConfig[]): Promise<void> {
+  // Secrets first: if the Keystore write fails we throw before touching the plaintext snapshot.
+  const { publicServices, secrets } = splitServiceSecrets(services);
+  await secureSet(SERVICE_SECRETS_KEY, JSON.stringify(secrets));
   await Preferences.set({
     key: SERVICES_STORAGE_KEY,
-    value: JSON.stringify(services),
+    value: JSON.stringify(publicServices),
   });
 }
 

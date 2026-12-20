@@ -1,4 +1,5 @@
 import { normalizeBase } from "./http";
+import { assertSecureTransport } from "./transportGuard";
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import {
   useEffect,
@@ -16,32 +17,79 @@ export function mediaCoverRoot(service: Pick<ServiceConfig, "id">): string {
     : `/api/${arrApiVersion(service)}/MediaCover`;
 }
 
+/**
+ * Image auth lives in request headers, never in the URL (query strings end up in logs, proxies,
+ * history and Referer). Helpers below register `origin → header` here; the image resolver
+ * (`resolveMediaDisplayUrl`) attaches it and hands <img> a blob: URL.
+ */
+const mediaAuthByOrigin = new Map<string, Record<string, string>>();
+
+function originOf(url: string): string | null {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
+/** Register (or clear, when the key is blank) the auth header for images served by `baseUrl`. */
+export function registerMediaAuth(
+  baseUrl: string,
+  apiKey: string,
+  headerName = "X-Api-Key",
+): void {
+  const origin = originOf(String(baseUrl || "").trim());
+  if (!origin) return;
+  const key = String(apiKey || "").trim();
+  if (key) mediaAuthByOrigin.set(origin, { [headerName]: key });
+  else mediaAuthByOrigin.delete(origin);
+}
+
+export function mediaAuthHeadersFor(url: string): Record<string, string> | undefined {
+  const origin = originOf(url);
+  return origin ? mediaAuthByOrigin.get(origin) : undefined;
+}
+
+function authenticatedMediaUrl(service: ServiceConfig, path: string): string {
+  const base = normalizeBase(service.url);
+  registerMediaAuth(base, service.apiKey);
+  return `${base}${path}`;
+}
+
+/** Same as {@link authenticatedMediaUrl} for callers outside this file (e.g. Ytarr posters). */
+export function authenticatedImageUrl(
+  service: Pick<ServiceConfig, "url" | "apiKey">,
+  path: string,
+  headerName = "X-Api-Key",
+): string {
+  const base = normalizeBase(service.url);
+  registerMediaAuth(base, service.apiKey, headerName);
+  return `${base}${path}`;
+}
+
 export function mediaCoverUrl(
   service: ServiceConfig,
   id: number,
   kind: "poster" | "fanart" = "poster",
 ): string {
-  const base = normalizeBase(service.url);
-  const key = encodeURIComponent(service.apiKey.trim());
-  const root = mediaCoverRoot(service);
-  const qs = key ? `?apikey=${key}` : "";
-  return `${base}${root}/${id}/${kind}-500.jpg${qs}`;
+  return authenticatedMediaUrl(
+    service,
+    `${mediaCoverRoot(service)}/${id}/${kind}-500.jpg`,
+  );
 }
 
 export function albumCoverUrl(service: ServiceConfig, albumId: number): string {
-  const base = normalizeBase(service.url);
-  const key = encodeURIComponent(service.apiKey.trim());
-  const root = mediaCoverRoot(service);
-  const qs = key ? `?apikey=${key}` : "";
-  return `${base}${root}/Albums/${albumId}/cover-500.jpg${qs}`;
+  return authenticatedMediaUrl(
+    service,
+    `${mediaCoverRoot(service)}/Albums/${albumId}/cover-500.jpg`,
+  );
 }
 
 export function bookCoverUrl(service: ServiceConfig, bookId: number): string {
-  const base = normalizeBase(service.url);
-  const key = encodeURIComponent(service.apiKey.trim());
-  const root = mediaCoverRoot(service);
-  const qs = key ? `?apikey=${key}` : "";
-  return `${base}${root}/Books/${bookId}/cover-500.jpg${qs}`;
+  return authenticatedMediaUrl(
+    service,
+    `${mediaCoverRoot(service)}/Books/${bookId}/cover-500.jpg`,
+  );
 }
 
 type ArrImageLike = {
@@ -79,7 +127,12 @@ export function pickArrImageUrl(
   return fallbackLocal;
 }
 
+/**
+ * True when the image must be fetched by code instead of handed to <img> directly:
+ * it needs an auth header, or it is cleartext on device (WebView mixed content).
+ */
 function needsNativeMediaFetch(url: string): boolean {
+  if (mediaAuthHeadersFor(url)) return true;
   if (!Capacitor.isNativePlatform()) return false;
   try {
     return new URL(url).protocol === "http:";
@@ -123,19 +176,34 @@ export async function resolveMediaDisplayUrl(
   if (!pending) {
     pending = (async () => {
       try {
-        const res = await CapacitorHttp.request({
-          url: src,
-          method: "GET",
-          responseType: "arraybuffer",
-          connectTimeout: 20000,
-          readTimeout: 20000,
-        });
-        if (res.status >= 400) return null;
-        const ct =
-          res.headers?.["Content-Type"] ||
-          res.headers?.["content-type"] ||
-          "image/jpeg";
-        const objectUrl = bytesToObjectUrl(res.data as ArrayBuffer | string, ct);
+        const authHeaders = mediaAuthHeadersFor(src);
+        // Credentialed images never go out in cleartext off-LAN (see transportGuard.ts).
+        if (authHeaders) assertSecureTransport(src);
+        let objectUrl: string;
+        if (Capacitor.isNativePlatform()) {
+          const res = await CapacitorHttp.request({
+            url: src,
+            method: "GET",
+            headers: authHeaders ?? {},
+            responseType: "arraybuffer",
+            connectTimeout: 20000,
+            readTimeout: 20000,
+          });
+          if (res.status >= 400) return null;
+          const ct =
+            res.headers?.["Content-Type"] ||
+            res.headers?.["content-type"] ||
+            "image/jpeg";
+          objectUrl = bytesToObjectUrl(res.data as ArrayBuffer | string, ct);
+        } else {
+          // Browser/dev build: plain fetch with the same header, rendered via a blob: URL.
+          const res = await fetch(src, {
+            headers: authHeaders ?? {},
+            signal: AbortSignal.timeout(20000),
+          });
+          if (!res.ok) return null;
+          objectUrl = URL.createObjectURL(await res.blob());
+        }
         objectUrlCache.set(src, objectUrl);
         return objectUrl;
       } catch {

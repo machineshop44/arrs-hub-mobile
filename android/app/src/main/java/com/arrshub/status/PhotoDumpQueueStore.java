@@ -112,7 +112,7 @@ public final class PhotoDumpQueueStore {
             JSONObject cfg = state(ctx).optJSONObject("config");
             if (cfg == null) cfg = new JSONObject();
             if (url != null && !url.trim().isEmpty()) cfg.put("url", url.trim());
-            if (headers != null) cfg.put("headers", headers);
+            if (headers != null) storeHeaders(cfg, headers);
             if (folder != null) cfg.put("folder", folder);
             state(ctx).put("config", cfg);
             save(ctx);
@@ -121,10 +121,51 @@ public final class PhotoDumpQueueStore {
         }
     }
 
+    /**
+     * Headers carry the API key and hub token, so they are stored Keystore-encrypted
+     * ("headersEnc"). If the Keystore is unavailable we keep the legacy plaintext field so uploads
+     * keep working rather than silently dropping the queue.
+     */
+    private static void storeHeaders(JSONObject cfg, JSONObject headers) throws JSONException {
+        String enc = SecretCrypto.encrypt(headers.toString());
+        if (enc != null) {
+            cfg.put("headersEnc", enc);
+            cfg.remove("headers");
+        } else {
+            cfg.put("headers", headers);
+            cfg.remove("headersEnc");
+        }
+    }
+
+    /** One-time migration of a plaintext "headers" object persisted by older versions. */
+    private static void migrateLegacyHeaders(Context ctx) {
+        JSONObject cfg = state(ctx).optJSONObject("config");
+        if (cfg == null) return;
+        JSONObject legacy = cfg.optJSONObject("headers");
+        if (legacy == null || cfg.has("headersEnc")) return;
+        try {
+            String enc = SecretCrypto.encrypt(legacy.toString());
+            if (enc == null) return; // keep plaintext; retry next launch
+            cfg.put("headersEnc", enc);
+            cfg.remove("headers");
+            save(ctx);
+        } catch (JSONException err) {
+            Log.w(TAG, "legacy header migration failed", err);
+        }
+    }
+
     public static synchronized JSONObject getConfig(Context ctx) {
+        migrateLegacyHeaders(ctx);
         JSONObject cfg = state(ctx).optJSONObject("config");
         try {
-            return cfg == null ? new JSONObject() : new JSONObject(cfg.toString());
+            JSONObject out = cfg == null ? new JSONObject() : new JSONObject(cfg.toString());
+            String enc = out.optString("headersEnc", "");
+            out.remove("headersEnc");
+            if (!enc.isEmpty()) {
+                String plain = SecretCrypto.decrypt(enc);
+                if (plain != null) out.put("headers", new JSONObject(plain));
+            }
+            return out;
         } catch (JSONException e) {
             return new JSONObject();
         }

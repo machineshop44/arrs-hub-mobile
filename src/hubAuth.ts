@@ -6,9 +6,12 @@
  * When set, send `X-Arrs-Hub-Token` on control APIs only.
  * Leave open (no token required): GET /api/health, /api/version, photo-dump minimal probe.
  */
-import { Preferences } from "@capacitor/preferences";
+import { loadSecretWithMigration, saveSecret } from "./secureStorage";
 
+/** Legacy plaintext Preferences key (pre-1.0.62). Migrated into secure storage on first load. */
 export const HUB_API_TOKEN_STORAGE = "arrs-mobile-hub-api-token-v1";
+/** Keystore-backed secure-storage key. */
+const HUB_API_TOKEN_SECURE_KEY = "arrs-mobile-hub-api-token-v2";
 
 export const HUB_AUTH_HINT =
   "Set Hub API token in Settings → Network (from Hub Settings)";
@@ -26,8 +29,9 @@ export function setHubApiTokenCache(token: string): void {
 
 export async function loadHubApiToken(): Promise<string> {
   try {
-    const { value } = await Preferences.get({ key: HUB_API_TOKEN_STORAGE });
-    const token = value?.trim() || "";
+    const token = (
+      await loadSecretWithMigration(HUB_API_TOKEN_SECURE_KEY, HUB_API_TOKEN_STORAGE)
+    ).trim();
     setHubApiTokenCache(token);
     return token;
   } catch (err) {
@@ -42,7 +46,7 @@ export async function loadHubApiToken(): Promise<string> {
 export async function saveHubApiToken(token: string): Promise<void> {
   const next = String(token || "").trim();
   setHubApiTokenCache(next);
-  await Preferences.set({ key: HUB_API_TOKEN_STORAGE, value: next });
+  await saveSecret(HUB_API_TOKEN_SECURE_KEY, HUB_API_TOKEN_STORAGE, next);
 }
 
 /** Headers for Hub control APIs. Empty when no token configured. */

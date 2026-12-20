@@ -1,5 +1,6 @@
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { isHubAuthFailure, mergeHubAuthHeaders } from "./hubAuth";
+import { assertSecureTransport } from "./transportGuard";
 import { isCompanionOnlyUrl, type ServiceConfig } from "./services";
 
 export function isLocalServiceUrl(url: string): boolean {
@@ -53,6 +54,7 @@ async function hubGetJson(
   if (!base) return null;
 
   try {
+    assertSecureTransport(base);
     if (Capacitor.isNativePlatform()) {
       const res = await CapacitorHttp.get({
         url: `${base}${path}`,

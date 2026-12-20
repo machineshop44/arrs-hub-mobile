@@ -1,11 +1,13 @@
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
-import { Preferences } from "@capacitor/preferences";
 import { formatBytes as formatBytesShared, httpRequest } from "./arrApi";
 import { mergeHubAuthHeaders } from "./hubAuth";
+import { loadSecretWithMigration, saveSecret } from "./secureStorage";
+import { assertSecureTransport } from "./transportGuard";
 import { uploadPhotoDumpMediaUri } from "./photoDumpMedia";
 
-/** Capacitor Preferences key for Hub photo-dump API key (also mirrored on service.apiKey). */
+/** Legacy plaintext Preferences key (pre-1.0.62); migrated into secure storage on first load. */
 export const PHOTO_DUMP_API_KEY_STORAGE = "arrs-mobile-photo-dump-key-v1";
+const PHOTO_DUMP_API_KEY_SECURE = "arrs-mobile-photo-dump-key-v2";
 
 function normalizeBase(url: string): string {
   return url.trim().replace(/\/+$/, "");
@@ -43,8 +45,12 @@ function formatHubHttpError(
 
 export async function loadPhotoDumpApiKey(): Promise<string> {
   try {
-    const { value } = await Preferences.get({ key: PHOTO_DUMP_API_KEY_STORAGE });
-    return value?.trim() || "";
+    return (
+      await loadSecretWithMigration(
+        PHOTO_DUMP_API_KEY_SECURE,
+        PHOTO_DUMP_API_KEY_STORAGE,
+      )
+    ).trim();
   } catch (err) {
     console.warn(
       "[photoDump] Failed to read API key from Preferences:",
@@ -55,10 +61,7 @@ export async function loadPhotoDumpApiKey(): Promise<string> {
 }
 
 export async function savePhotoDumpApiKey(key: string): Promise<void> {
-  await Preferences.set({
-    key: PHOTO_DUMP_API_KEY_STORAGE,
-    value: key.trim(),
-  });
+  await saveSecret(PHOTO_DUMP_API_KEY_SECURE, PHOTO_DUMP_API_KEY_STORAGE, key);
 }
 
 export type PhotoDumpPublicSettings = {
@@ -280,6 +283,7 @@ export async function uploadPhotoDumpFile(
     );
   }
   const url = `${base}/api/photo-dump/upload`;
+  assertSecureTransport(url);
   if (!opts.bytes && !opts.base64) {
     throw new Error("No file bytes available for upload.");
   }
@@ -374,6 +378,7 @@ export async function uploadPhotoDumpFromUri(
     );
   }
   const url = `${base}/api/photo-dump/upload`;
+  assertSecureTransport(url);
   const expectedSize = opts.size;
   if (!expectedSize || expectedSize <= 0) {
     throw new Error("Upload size unknown.");

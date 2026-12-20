@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Network security policy (replaces android:usesCleartextTraffic="true").
+
+  Android's <domain> entries match hostnames or exact IP literals only; there is no CIDR support, so
+  "cleartext only for localhost + RFC1918" cannot be written here. Cleartext stays permitted at the
+  platform level because the *arr stack is normally reached over plain http on the home LAN, and the
+  LAN-only rule is enforced in app code instead:
+
+    - src/transportGuard.ts   (JS requests)
+    - NetworkPolicy.java      (native Photo Dump uploads)
+
+  Both refuse secret-bearing http:// to any host outside localhost / RFC1918 / link-local /
+  Tailscale (100.64/10, *.ts.net) / *.local / *.lan unless the owner turns on the explicit
+  "Allow insecure HTTP to remote hosts" override. https:// is always allowed.
+
+  Trust anchors are the system store only: user-installed CAs are never trusted (no MITM proxies).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

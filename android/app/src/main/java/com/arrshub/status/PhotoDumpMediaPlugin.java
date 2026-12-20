@@ -947,6 +947,13 @@ public class PhotoDumpMediaPlugin extends Plugin {
             return;
         }
         final String url = urlStr.trim();
+        try {
+            // Never send the API key / hub token over cleartext to a non-LAN host.
+            NetworkPolicy.requireSecureTransport(getContext(), url);
+        } catch (java.io.IOException blocked) {
+            call.reject(blocked.getMessage());
+            return;
+        }
         final JSObject headersObj = call.getObject("headers", new JSObject());
         final Map<String, String> headers = new HashMap<>();
         if (headersObj != null) {

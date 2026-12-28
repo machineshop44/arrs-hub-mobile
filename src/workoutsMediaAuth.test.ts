@@ -45,4 +45,17 @@ describe("workout media auth URLs", () => {
     ]);
     expect(items.every((i) => i.url.includes("hubToken=tok"))).toBe(true);
   });
+
+  it("does not add the Hub token when the stream URL is already signed", () => {
+    setHubApiTokenCache("secret-token");
+    const url =
+      "http://192.168.1.20:3000/api/workouts/media/42?exp=1999999999999&sig=" +
+      "ab".repeat(32);
+    expect(withHubAuthQuery(url)).not.toContain("hubToken=");
+    expect(withHubAuthQuery(url)).toContain("sig=");
+    const vlc = withVlcDirectStreamUrl(`${url}&hubToken=secret-token`);
+    expect(vlc).not.toContain("hubToken=");
+    expect(vlc).toContain("mode=direct");
+    expect(vlc).toContain("sig=");
+  });
 });

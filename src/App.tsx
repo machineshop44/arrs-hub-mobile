@@ -1844,8 +1844,9 @@ export function App() {
               : "Remote hosts blocked (unencrypted http://)"}
           </strong>
           <span>
-            {insecureExposure.slice(0, 3).join(", ")}
-            {insecureExposure.length > 3 ? ` +${insecureExposure.length - 3} more` : ""}
+            {insecureExposure.length === 1
+              ? "1 remote host"
+              : `${insecureExposure.length} remote hosts`}
             {allowInsecureRemote
               ? " — move to https:// or a VPN (Tailscale/WireGuard), then turn the override off in Settings → Network."
               : " — use https:// or a VPN, or enable the override in Settings → Network."}

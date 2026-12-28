@@ -58,7 +58,10 @@ Copy to Drive (and local `apks/`): `powershell -ExecutionPolicy Bypass -File scr
   installs migrate once, verified, then the plaintext copy is deleted. The native upload queue
   encrypts its stored headers the same way. Backups and device transfer are fully excluded.
 - **No keys in URLs.** Cover/poster images send `X-Api-Key` and render from `blob:` URLs. Tautulli
-  uses the header too (`?apikey=` only as a fallback for pre-2.18 servers).
+  uses the header too (`?apikey=` only as a fallback for pre-2.18 servers). SABnzbd has no header
+  auth, so its key is posted in the form body; the query form is used only if the server says the
+  key is missing. Workout streams keep the Hub token out of the URL when Arrs Hub already signed
+  them (`exp` + `sig`); older Hubs still get `hubToken` for external VLC.
 - **TLS.** System trust store only (no user CAs). Certificate pinning is deliberately not used:
   hosts are user-entered and certificates rotate, so a pin would brick the app on renewal.
 - **No real hosts in the repo.** Scripts read the WAN host from `ARRS_REMOTE_HOST`; docs and tests use

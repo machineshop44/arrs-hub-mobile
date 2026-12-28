@@ -38,7 +38,8 @@ export function redactHubAuthUrl(url: string): string {
         lower === "token" ||
         lower.includes("apikey") ||
         lower.includes("api_key") ||
-        lower === "x-arrs-hub-token"
+        lower === "x-arrs-hub-token" ||
+        lower === "sig"
       ) {
         u.searchParams.set(key, "***");
       }
@@ -46,7 +47,7 @@ export function redactHubAuthUrl(url: string): string {
     return u.toString();
   } catch {
     return raw.replace(
-      /([?&](?:hubToken|token|apiKey|api_key|X-Arrs-Hub-Token)=)[^&]*/gi,
+      /([?&](?:hubToken|token|apiKey|api_key|X-Arrs-Hub-Token|sig)=)[^&]*/gi,
       "$1***",
     );
   }
@@ -492,13 +493,40 @@ function resolvePlaylistUrl(
   return raw || (base && proxyPath ? `${base}${proxyPath}` : "");
 }
 
+/** Hub 1.4+ signs workout streams with a short-lived `exp` + `sig`. The long-lived token must not also ride in that URL. */
+export function hasSignedMediaQuery(url: string): boolean {
+  try {
+    const next = new URL(String(url || "").trim(), "http://local.invalid");
+    return Boolean(next.searchParams.get("exp") && next.searchParams.get("sig"));
+  } catch {
+    return false;
+  }
+}
+
+function stripHubTokenQuery(url: URL): void {
+  url.searchParams.delete("hubToken");
+  url.searchParams.delete("token");
+}
+
 /**
  * Append Hub API token as `hubToken` query so VLC / libVLC can auth without
  * custom headers (Hub accepts hubToken/token query via readHubApiToken).
+ * Skipped when the Hub already signed the URL: external players can open `sig`.
  */
 export function withHubAuthQuery(url: string): string {
   const trimmed = url.trim();
   const token = getHubApiTokenCache().trim();
+  try {
+    const next = new URL(trimmed, "http://local.invalid");
+    if (hasSignedMediaQuery(trimmed)) {
+      stripHubTokenQuery(next);
+      if (trimmed.startsWith("/")) return `${next.pathname}${next.search}`;
+      if (/^https?:\/\//i.test(trimmed)) return next.toString();
+      return trimmed;
+    }
+  } catch {
+    return trimmed;
+  }
   // Never put the Hub token in a URL that would travel over cleartext off-LAN.
   if (!trimmed || !token || insecureTransportHost(trimmed) !== null) return trimmed;
   try {
@@ -539,13 +567,17 @@ export function withVlcDirectStreamUrl(url: string): string {
     }
     next.searchParams.set("mode", "direct");
     next.searchParams.set("player", "vlc");
-    const token = getHubApiTokenCache().trim();
-    if (
-      token &&
-      insecureTransportHost(trimmed) === null &&
-      !next.searchParams.get("hubToken")
-    ) {
-      next.searchParams.set("hubToken", token);
+    if (hasSignedMediaQuery(trimmed)) {
+      stripHubTokenQuery(next);
+    } else {
+      const token = getHubApiTokenCache().trim();
+      if (
+        token &&
+        insecureTransportHost(trimmed) === null &&
+        !next.searchParams.get("hubToken")
+      ) {
+        next.searchParams.set("hubToken", token);
+      }
     }
     if (trimmed.startsWith("/")) {
       return `${next.pathname}${next.search}`;

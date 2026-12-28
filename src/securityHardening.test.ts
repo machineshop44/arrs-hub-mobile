@@ -30,6 +30,7 @@ import {
   type SecretKv,
 } from "./serviceSecrets";
 import type { ServiceConfig } from "./services";
+import { fetchSabState } from "./downloadsApi";
 import { fetchTautulliActivity, tautulliImageUrl } from "./tautulliApi";
 import {
   assertSecureTransport,
@@ -223,6 +224,25 @@ describe("API keys never appear in image URLs", () => {
   it("a blank key registers no auth", () => {
     const url = mediaCoverUrl(svc({ url: "http://192.168.1.51:8989", apiKey: "" }), 1);
     expect(mediaAuthHeadersFor(url)).toBeUndefined();
+  });
+
+  it("SABnzbd posts the API key in the form body, not the URL", async () => {
+    const key = rand("sab");
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => ({
+      status: 200,
+      text: async () => JSON.stringify({ queue: { slots: [], kbpersec: "0", paused: false } }),
+      headers: new Headers(),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    await fetchSabState(
+      svc({ id: "sabnzbd", url: "http://192.168.1.80:8080/sabnzbd", apiKey: key }),
+    );
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).not.toContain(key);
+    expect(String(url).toLowerCase()).not.toContain("apikey");
+    expect(String((init as RequestInit).method).toUpperCase()).toBe("POST");
+    expect(String((init as RequestInit).body)).toContain(`apikey=${key}`);
   });
 
   it("Tautulli API calls use the X-Api-Key header, not ?apikey=", async () => {

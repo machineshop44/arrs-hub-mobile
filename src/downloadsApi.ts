@@ -170,14 +170,34 @@ async function sab(
   if (!base) throw new Error("SABnzbd URL is not set.");
   const key = service.apiKey.trim();
   if (!key) throw new Error("SABnzbd API key is not set (Settings → SABnzbd).");
-  const qs = new URLSearchParams({ ...params, output: "json", apikey: key });
-  const res = await httpRequest(`${base}/api?${qs.toString()}`, { timeoutMs: 15000 });
+  // SABnzbd reads `apikey` from the POST form as well as the query string (CherryPy kwargs,
+  // and current /api merges the form body). Keep the key out of the URL and access logs.
+  const fields = { ...params, output: "json", apikey: key };
+  const form = new URLSearchParams(fields);
+  let res = await httpRequest(`${base}/api`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    data: Capacitor.isNativePlatform() ? fields : form.toString(),
+    timeoutMs: 15000,
+  });
+  const postError = sabErrorText(res.data);
+  if (/api key required/i.test(postError)) {
+    // A proxy stripped the body. Fall back to the documented query form, still behind the transport guard.
+    const qs = new URLSearchParams(fields);
+    res = await httpRequest(`${base}/api?${qs.toString()}`, { timeoutMs: 15000 });
+  }
   if (res.status >= 400) throw new Error(`SABnzbd ${params.mode} failed (HTTP ${res.status})`);
   const data = (res.data && typeof res.data === "object" ? res.data : {}) as Record<string, unknown>;
   if (data.status === false || typeof data.error === "string") {
     throw new Error(String(data.error || `SABnzbd ${params.mode} failed`));
   }
   return data;
+}
+
+function sabErrorText(data: unknown): string {
+  if (!data || typeof data !== "object") return "";
+  const err = (data as { error?: unknown }).error;
+  return typeof err === "string" ? err : "";
 }
 
 function sabEta(raw: unknown): number | null {

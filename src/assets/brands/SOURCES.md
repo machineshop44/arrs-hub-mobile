@@ -22,5 +22,7 @@ Official (or official-derived) product marks used by `ServiceIcon`.
 | overseerr | overseerr.svg | https://raw.githubusercontent.com/sct/overseerr/develop/public/os_icon.svg |
 | ytarr | ytarr.svg | ytarr repo `frontend/public/favicon.svg` (project brand mark) |
 | flaresolverr | flaresolverr.png | https://raw.githubusercontent.com/FlareSolverr/FlareSolverr/master/resources/flaresolverr_logo.png |
+| bookarr | bookarr.png | Arrs Hub `src/assets/icons/bookarr.png` (Bookarr project mark) |
+| media-home | media-home.png | Arrs Hub `src/assets/icons/media-home.png` (Media Home project mark) |
 
 Trademarks remain with their respective owners; used here only to identify connected services.

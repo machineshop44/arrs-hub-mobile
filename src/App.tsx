@@ -74,6 +74,9 @@ import { PhotoDumpPanel } from "./PhotoDumpPanel";
 import { OmbiPanel } from "./OmbiPanel";
 import { ProwlarrPanel } from "./ProwlarrPanel";
 import { SettingsPanel } from "./SettingsPanel";
+import type { SettingsPage } from "./settingsNav";
+import { BookarrPanel } from "./BookarrSearch";
+import { Browser } from "@capacitor/browser";
 import { DownloadsPanel } from "./DownloadsPanel";
 import { isDownloadClient } from "./downloadsApi";
 import {
@@ -152,6 +155,7 @@ type Screen =
   | "workouts"
   | "photo-dump"
   | "ombi"
+  | "bookarr"
   | "prowlarr"
   | "downloads"
   | "web";
@@ -178,6 +182,7 @@ const DEFAULT_MODULE_ORDER = [
   "radarr",
   "lidarr",
   "readarr",
+  "bookarr",
   "whisparr",
   "prowlarr",
   "flaresolverr",
@@ -188,6 +193,7 @@ const DEFAULT_MODULE_ORDER = [
   "plex",
   "ombi",
   "ytarr",
+  "media-home",
   "workouts",
   "photo-dump",
   "fileflows",
@@ -213,6 +219,8 @@ const MODULE_COPY: Record<string, string> = {
   radarr: "Manage Movies",
   lidarr: "Manage Music",
   readarr: "Manage Books",
+  bookarr: "Ebooks, audiobooks, and comics",
+  "media-home": "Watch, read, and listen · opens in browser",
   prowlarr: "Manage Indexers",
   flaresolverr: "Cloudflare proxy · status only",
   sabnzbd: "Manage Usenet Downloads",
@@ -283,12 +291,11 @@ export function App() {
   const [shareMessage, setShareMessage] = useState<string | null>(null);
   const [transferBusy, setTransferBusy] = useState(false);
   const [transferMessage, setTransferMessage] = useState<string | null>(null);
-  const [settingsNetworkOpen, setSettingsNetworkOpen] = useState(false);
-  const [settingsWolOpen, setSettingsWolOpen] = useState(false);
-  const [settingsWolAdvanced, setSettingsWolAdvanced] = useState(false);
+  const [settingsPage, setSettingsPage] = useState<SettingsPage | null>(null);
   const [settingsServiceId, setSettingsServiceId] = useState<string | null>(
     null,
   );
+  const [booksRequest, setBooksRequest] = useState(0);
   const [pullPx, setPullPx] = useState(0);
   const [pullRefreshing, setPullRefreshing] = useState(false);
   const importFileRef = useRef<HTMLInputElement | null>(null);
@@ -312,18 +319,10 @@ export function App() {
   const screenRef = useRef(screen);
   const drawerRef = useRef(drawer);
   const reorderingRef = useRef(reordering);
-  const settingsNetworkOpenRef = useRef(settingsNetworkOpen);
-  const settingsWolOpenRef = useRef(settingsWolOpen);
-  const settingsWolAdvancedRef = useRef(settingsWolAdvanced);
-  const settingsServiceIdRef = useRef(settingsServiceId);
   screenRef.current = screen;
   drawerRef.current = drawer;
   reorderingRef.current = reordering;
   reorderingPullRef.current = reordering;
-  settingsNetworkOpenRef.current = settingsNetworkOpen;
-  settingsWolOpenRef.current = settingsWolOpen;
-  settingsWolAdvancedRef.current = settingsWolAdvanced;
-  settingsServiceIdRef.current = settingsServiceId;
   initialSettledRef.current = initialSettled;
   pullRefreshingRef.current = pullRefreshing;
 
@@ -396,22 +395,8 @@ export function App() {
       }
 
       if (current === "settings") {
-        if (settingsServiceIdRef.current) {
-          setSettingsServiceId(null);
-          return;
-        }
-        if (settingsWolAdvancedRef.current) {
-          setSettingsWolAdvanced(false);
-          return;
-        }
-        if (settingsWolOpenRef.current) {
-          setSettingsWolOpen(false);
-          return;
-        }
-        if (settingsNetworkOpenRef.current) {
-          setSettingsNetworkOpen(false);
-          return;
-        }
+        setSettingsPage(null);
+        setSettingsServiceId(null);
         setScreen("modules");
         return;
       }
@@ -882,7 +867,7 @@ export function App() {
       services.filter((s) => {
         if (!s.enabled) return false;
         if (isCompanionOnlyService(s)) return true;
-        if (s.id === "workouts" || s.id === "photo-dump") {
+        if (s.id === "workouts" || s.id === "photo-dump" || s.id === "bookarr") {
           return Boolean(s.url.trim() || wol.hubUrl.trim());
         }
         return Boolean(s.url.trim());
@@ -1248,9 +1233,18 @@ export function App() {
     });
   }, []);
 
+  const openSettings = (page: SettingsPage | null = null, serviceId: string | null = null) => {
+    setSettingsPage(page);
+    setSettingsServiceId(serviceId);
+    setScreen("settings");
+  };
+
   const openModule = (
     service: ServiceConfig,
-    opts?: { initialTab?: "library" | "search" | "calendar" | "missing" | "queue" },
+    opts?: {
+      initialTab?: "library" | "search" | "calendar" | "missing" | "queue";
+      books?: boolean;
+    },
   ) => {
     setDrawer(false);
     setReordering(false);
@@ -1296,7 +1290,28 @@ export function App() {
       setScreen("photo-dump");
       return;
     }
+    if (service.id === "bookarr" && !resolved.url.trim()) {
+      setArrInitialTab(undefined);
+      setActive(resolved);
+      rememberPanel(resolved.id, "bookarr");
+      setScreen("bookarr");
+      return;
+    }
+    if (service.id === "media-home" && resolved.url.trim()) {
+      const url = resolved.url.trim();
+      if (Capacitor.isNativePlatform()) {
+        void Browser.open({ url }).catch(() => {
+          setActive(resolved);
+          rememberPanel(resolved.id, "web");
+          setScreen("web");
+        });
+      } else {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+      return;
+    }
     if (service.id === "ombi") {
+      if (opts?.books) setBooksRequest((n) => n + 1);
       setArrInitialTab(undefined);
       setActive(resolved);
       rememberPanel(resolved.id, "ombi");
@@ -1429,7 +1444,10 @@ export function App() {
 
   const openServiceById = (
     id: string,
-    opts?: { initialTab?: "library" | "search" | "calendar" | "missing" | "queue" },
+    opts?: {
+      initialTab?: "library" | "search" | "calendar" | "missing" | "queue";
+      books?: boolean;
+    },
   ) => {
     const service = services.find((s) => s.id === id);
     if (service) openModule(service, opts);
@@ -1458,6 +1476,8 @@ export function App() {
   const onlineCount = modules.filter((m) => health[m.id]?.up === true).length;
   const offlineCount = modules.filter((m) => health[m.id]?.up === false).length;
   const plexForTautulli = services.find((s) => s.id === "plex" && s.enabled);
+  const bookarrRaw = services.find((s) => s.id === "bookarr");
+  const bookarrForOmbi = bookarrRaw ? withEffectiveUrl(bookarrRaw) : undefined;
 
   const keptPanelNodes = keptPanels.map((entry) => {
     const raw = services.find((s) => s.id === entry.id);
@@ -1481,7 +1501,7 @@ export function App() {
           plexService={plexForTautulli ? withEffectiveUrl(plexForTautulli) : undefined}
           panelActive={show}
           onBack={goHome}
-          onOpenSettings={() => setScreen("settings")}
+          onOpenSettings={() => openSettings("services", service.id)}
         />
       );
     } else if (entry.screen === "prowlarr") {
@@ -1489,7 +1509,7 @@ export function App() {
         <ProwlarrPanel
           service={service}
           onBack={goHome}
-          onOpenSettings={() => setScreen("settings")}
+          onOpenSettings={() => openSettings("services", service.id)}
           onOpenWeb={() => {
             rememberPanel(service.id, "web");
             setActive(service);
@@ -1503,7 +1523,7 @@ export function App() {
           service={service}
           panelActive={show}
           onBack={goHome}
-          onOpenSettings={() => setScreen("settings")}
+          onOpenSettings={() => openSettings("services", service.id)}
           onOpenWeb={() => {
             rememberPanel(service.id, "web");
             setActive(service);
@@ -1516,7 +1536,7 @@ export function App() {
         <BazarrPanel
           service={service}
           onBack={goHome}
-          onOpenSettings={() => setScreen("settings")}
+          onOpenSettings={() => openSettings("services", service.id)}
         />
       );
     } else if (entry.screen === "ytarr") {
@@ -1524,7 +1544,7 @@ export function App() {
         <YtarrPanel
           service={service}
           onBack={goHome}
-          onOpenSettings={() => setScreen("settings")}
+          onOpenSettings={() => openSettings("services", service.id)}
         />
       );
     } else if (entry.screen === "workouts") {
@@ -1532,7 +1552,7 @@ export function App() {
         <WorkoutsPanel
           service={service}
           onBack={goHome}
-          onOpenSettings={() => setScreen("settings")}
+          onOpenSettings={() => openSettings("network")}
           onHomeNetwork={homeNet?.onHomeNetwork ?? null}
         />
       );
@@ -1542,7 +1562,7 @@ export function App() {
           service={service}
           pathHint={pathHintLabel(connectionMode)}
           onBack={goHome}
-          onOpenSettings={() => setScreen("settings")}
+          onOpenSettings={() => openSettings("services", service.id)}
           onApiKeyChange={(apiKey) => {
             setServices((prev) => {
               const next = prev.map((s) =>
@@ -1567,7 +1587,23 @@ export function App() {
         <OmbiPanel
           service={service}
           onBack={goHome}
-          onOpenSettings={() => setScreen("settings")}
+          onOpenSettings={() => openSettings("services", service.id)}
+          hubBaseUrl={hubBaseForChips}
+          bookarr={bookarrForOmbi}
+          onOpenNetwork={() => openSettings("network")}
+          panelActive={show}
+          booksRequest={booksRequest}
+        />
+      );
+    } else if (entry.screen === "bookarr") {
+      body = (
+        <BookarrPanel
+          service={service}
+          hubBaseUrl={hubBaseForChips}
+          active={show}
+          onBack={goHome}
+          onOpenSettings={() => openSettings("services", service.id)}
+          onOpenNetwork={() => openSettings("network")}
         />
       );
     } else if (entry.screen === "web") {
@@ -1610,14 +1646,10 @@ export function App() {
             revealedSecrets={revealedSecrets}
             toggleSecret={toggleSecret}
             applyPhotoDumpSetup={applyPhotoDumpSetup}
-            settingsNetworkOpen={settingsNetworkOpen}
-            setSettingsNetworkOpen={setSettingsNetworkOpen}
-            settingsWolOpen={settingsWolOpen}
-            setSettingsWolOpen={setSettingsWolOpen}
-            settingsWolAdvanced={settingsWolAdvanced}
-            setSettingsWolAdvanced={setSettingsWolAdvanced}
-            settingsServiceId={settingsServiceId}
-            setSettingsServiceId={setSettingsServiceId}
+            page={settingsPage}
+            setPage={setSettingsPage}
+            serviceId={settingsServiceId}
+            setServiceId={setSettingsServiceId}
             appVersion={appVersion}
             setScreen={setScreen}
             setShareMessage={setShareMessage}
@@ -1768,7 +1800,7 @@ export function App() {
           className="drawer-item"
           onClick={() => {
             setDrawer(false);
-            setScreen("settings");
+            openSettings();
           }}
         >
           Settings
@@ -1780,6 +1812,8 @@ export function App() {
             setDrawer(false);
             setTransferMessage(null);
             setShareMessage(null);
+            setSettingsPage(null);
+            setSettingsServiceId(null);
             setScreen("backup");
           }}
         >
@@ -1805,7 +1839,7 @@ export function App() {
         <button
           type="button"
           className="icon-btn"
-          onClick={() => setScreen("settings")}
+          onClick={() => openSettings()}
           aria-label="Settings"
         >
           <IconSettings size={22} color="currentColor" />
@@ -1855,8 +1889,7 @@ export function App() {
             type="button"
             className="btn chip"
             onClick={() => {
-              setSettingsNetworkOpen(true);
-              setScreen("settings");
+              openSettings("network");
             }}
           >
             Open network settings

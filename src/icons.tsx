@@ -17,6 +17,8 @@ import calibreLogo from "./assets/brands/calibre.svg";
 import overseerrLogo from "./assets/brands/overseerr.svg";
 import ytarrLogo from "./assets/brands/ytarr.svg";
 import flaresolverrLogo from "./assets/brands/flaresolverr.png";
+import bookarrLogo from "./assets/brands/bookarr.png";
+import mediaHomeLogo from "./assets/brands/media-home.png";
 
 type IconProps = {
   color?: string;
@@ -155,6 +157,8 @@ const BRAND_SRC: Record<string, string> = {
   overseerr: overseerrLogo,
   ytarr: ytarrLogo,
   flaresolverr: flaresolverrLogo,
+  bookarr: bookarrLogo,
+  "media-home": mediaHomeLogo,
 };
 
 export function ServiceIcon({

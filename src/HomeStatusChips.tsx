@@ -157,7 +157,10 @@ type HomeStatusChipsProps = {
   onOpenStreams: () => void;
   onOpenService: (
     id: string,
-    opts?: { initialTab?: "library" | "search" | "calendar" | "missing" | "queue" },
+    opts?: {
+      initialTab?: "library" | "search" | "calendar" | "missing" | "queue";
+      books?: boolean;
+    },
   ) => void;
   /** Full reconnect (same as pull-to-refresh). */
   onReconnect?: () => void;
@@ -1928,6 +1931,17 @@ export const HomeStatusChips = forwardRef<
                     }}
                   >
                     Open Ombi
+                  </button>
+                  {" · "}
+                  <button
+                    type="button"
+                    className="dash-queue-issue-link"
+                    onClick={() => {
+                      setSheet(null);
+                      onOpenService("ombi", { books: true });
+                    }}
+                  >
+                    Books &amp; Comics
                   </button>
                 </p>
               </>

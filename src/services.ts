@@ -106,6 +106,16 @@ export const DEFAULT_SERVICES: ServiceDefinition[] = [
     defaultEnabled: false,
   },
   {
+    id: "bookarr",
+    name: "Bookarr",
+    defaultUrl: "",
+    color: "#e0913a",
+    probe: "http",
+    auth: "apiKey",
+    category: "media-management",
+    defaultEnabled: true,
+  },
+  {
     id: "prowlarr",
     name: "Prowlarr",
     defaultUrl: "",
@@ -237,6 +247,16 @@ export const DEFAULT_SERVICES: ServiceDefinition[] = [
     defaultEnabled: true,
   },
   {
+    id: "media-home",
+    name: "Media Home",
+    defaultUrl: "",
+    color: "#3d8bfd",
+    probe: "http",
+    auth: "none",
+    category: "other",
+    defaultEnabled: false,
+  },
+  {
     id: "workouts",
     name: "Workouts",
     /** Arrs Hub host (desktop default port 3000; set via Settings → Arrs Hub port). */
@@ -273,6 +293,11 @@ const CATEGORY_BY_ID = Object.fromEntries(
 
 export function serviceCategory(id: string): ServiceCategory {
   return CATEGORY_BY_ID[id] || "other";
+}
+
+/** Apps that listen on their own PC by default and expose GET /api/health. */
+export function isLocalAppId(id: string): boolean {
+  return id === "media-home" || id === "bookarr";
 }
 
 export function isCompanionOnlyUrl(url: string): boolean {

@@ -43,6 +43,8 @@ export const COMPANION_APP_ORDER = [
   "fileflows-node",
   "fileflows",
   "surfshark",
+  "media-home",
+  "bookarr",
 ] as const;
 
 function healthLabel(up: boolean | null): string {

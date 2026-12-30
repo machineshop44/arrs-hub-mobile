@@ -2,6 +2,7 @@ import { Browser } from "@capacitor/browser";
 import { Capacitor } from "@capacitor/core";
 import { useCallback, useEffect, useState } from "react";
 import { useAndroidBackHandler } from "./androidBack";
+import { BookarrSearch } from "./BookarrSearch";
 import { useConfirm } from "./ConfirmDialog";
 import { ServiceIcon } from "./icons";
 import {
@@ -29,11 +30,20 @@ interface OmbiPanelProps {
   service: ServiceConfig;
   onBack: () => void;
   onOpenSettings: () => void;
+  hubBaseUrl?: string;
+  bookarr?: ServiceConfig;
+  onOpenNetwork?: () => void;
+  panelActive?: boolean;
+  /** Bumped each time the panel should jump to Books & Comics. */
+  booksRequest?: number;
 }
 
-const MODE_OPTIONS: { id: OmbiSearchMode; label: string }[] = [
+type PanelMode = OmbiSearchMode | "books";
+
+const MODE_OPTIONS: { id: PanelMode; label: string }[] = [
   { id: "media", label: "Movies & TV" },
   { id: "music", label: "Music" },
+  { id: "books", label: "Books & Comics" },
 ];
 
 type RequestDraft = {
@@ -52,9 +62,14 @@ export function OmbiPanel({
   service,
   onBack,
   onOpenSettings,
+  hubBaseUrl = "",
+  bookarr,
+  onOpenNetwork,
+  panelActive = true,
+  booksRequest = 0,
 }: OmbiPanelProps) {
   const confirm = useConfirm();
-  const [mode, setMode] = useState<OmbiSearchMode>("media");
+  const [mode, setMode] = useState<PanelMode>(booksRequest ? "books" : "media");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<OmbiSearchHit[]>([]);
   const [searching, setSearching] = useState(false);
@@ -73,7 +88,15 @@ export function OmbiPanel({
     }
     onBack();
     return true;
-  });
+  }, panelActive);
+
+  useEffect(() => {
+    if (!booksRequest) return;
+    setView("search");
+    setMode("books");
+  }, [booksRequest]);
+
+  const booksMode = view === "search" && mode === "books";
 
   const loadRequests = useCallback(async () => {
     setRequestsLoading(true);
@@ -194,6 +217,7 @@ export function OmbiPanel({
   const configured = Boolean(service.url.trim() && service.apiKey.trim());
 
   const runSearch = async () => {
+    if (mode === "books") return;
     if (!configured) {
       setError("Set Ombi URL + API key in Settings first.");
       return;
@@ -266,8 +290,10 @@ export function OmbiPanel({
     });
   };
 
+  const webUrl = (booksMode ? bookarr?.url ?? "" : service.url).trim();
+
   const openOmbiWeb = async () => {
-    const url = service.url.trim();
+    const url = webUrl;
     if (!url) {
       setError("Ombi URL is not set.");
       return;
@@ -310,10 +336,11 @@ export function OmbiPanel({
 
       <p className="hint" style={{ margin: "0.35rem 1rem 0" }}>
         Movies &amp; TV share one search (like Ombi). Music searches Lidarr
-        albums. Pending approvals stay on the home Ombi chip.
+        albums. Books &amp; Comics go to Bookarr. Pending approvals stay on the
+        home Ombi chip.
       </p>
 
-      {!configured && (
+      {!configured && !booksMode && (
         <div className="err banner">
           Ombi URL + API key required.{" "}
           <button type="button" className="btn chip" onClick={onOpenSettings}>
@@ -356,9 +383,9 @@ export function OmbiPanel({
           type="button"
           className="btn chip"
           onClick={() => void openOmbiWeb()}
-          disabled={!service.url.trim()}
+          disabled={!webUrl}
         >
-          Open Ombi web
+          {booksMode ? "Open Bookarr web" : "Open Ombi web"}
         </button>
       </div>
 
@@ -594,7 +621,18 @@ export function OmbiPanel({
         </div>
       )}
 
-      {view === "search" && (
+      {booksMode && (
+        <BookarrSearch
+          hubBaseUrl={hubBaseUrl}
+          query={query}
+          onQueryChange={setQuery}
+          savedKey={bookarr?.apiKey}
+          active={panelActive}
+          onOpenNetwork={onOpenNetwork ?? onOpenSettings}
+        />
+      )}
+
+      {view === "search" && !booksMode && (
       <section className="search-panel" style={{ padding: "0.65rem 1rem 1rem" }}>
         <form
           className="search-row"

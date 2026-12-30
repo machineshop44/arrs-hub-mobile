@@ -12,6 +12,7 @@ import {
   arrApiVersion,
   buildDefaultConfigs,
   isCompanionOnlyService,
+  isLocalAppId,
   type ProbeKind,
   type ServiceConfig,
 } from "./services";
@@ -313,6 +314,55 @@ async function httpGet(
   return httpRequest(url, { headers, timeoutMs });
 }
 
+/** Origin-only API URL for Media Home / Bookarr, so nothing rides along in the query. */
+export function localAppApiUrl(base: string, path: string): string {
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(base) ? base : `http://${base}`);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+    return `${url.origin}/api/${path}`;
+  } catch {
+    return "";
+  }
+}
+
+function healthBody(data: unknown): { ok?: unknown; version?: unknown } {
+  return data && typeof data === "object" ? (data as { ok?: unknown; version?: unknown }) : {};
+}
+
+async function probeLocalApp(service: ServiceConfig, base: string): Promise<ProbeResult> {
+  const healthUrl = localAppApiUrl(base, "health");
+  if (!healthUrl) return { up: false, latencyMs: null, message: "Invalid URL" };
+  const { status, latencyMs, data } = await httpGet(healthUrl, { Accept: "application/json" });
+  if (status === 421) {
+    return {
+      up: false,
+      latencyMs,
+      message: `${service.name} rejected this address (HTTP 421)`,
+    };
+  }
+  const body = healthBody(data);
+  if (status < 200 || status >= 300 || body.ok !== true) {
+    return { up: false, latencyMs, message: `Health HTTP ${status}` };
+  }
+  let version = typeof body.version === "string" ? body.version : "";
+  const key = service.apiKey.trim();
+  if (!version && service.id === "bookarr" && key) {
+    try {
+      const res = await httpGet(localAppApiUrl(base, "version"), {
+        Accept: "application/json",
+        "X-Api-Key": key,
+      });
+      const v = healthBody(res.data);
+      if (res.status >= 200 && res.status < 300 && typeof v.version === "string") {
+        version = v.version;
+      }
+    } catch {
+      // Version is optional.
+    }
+  }
+  return { up: true, latencyMs, message: version ? `Online · ${version}` : "Online" };
+}
+
 export async function probeService(service: ServiceConfig): Promise<ProbeResult> {
   if (isCompanionOnlyService(service)) {
     return {
@@ -370,6 +420,8 @@ export async function probeService(service: ServiceConfig): Promise<ProbeResult>
       const { status, latencyMs } = await httpGet(path, headers);
       return probeResultFromHttpStatus(status, latencyMs);
     }
+
+    if (isLocalAppId(service.id)) return await probeLocalApp(service, base);
 
     if (service.id === "workouts" || service.id === "photo-dump") {
       // Probe the module settings endpoint only — never mark Up from hub /api/health

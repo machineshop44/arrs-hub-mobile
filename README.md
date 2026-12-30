@@ -21,6 +21,13 @@ relay use **Settings → Network → Arrs Hub host + port** (default port `3000`
 If desktop Arrs Hub can’t bind 3000, set `ARRS_HUB_PORT` / `PORT` on the PC and
 match that port in the mobile Network settings.
 
+Settings is split into Network, Services, Wake-on-LAN, and Backup & about, with a
+search box that finds any setting or service.
+
+**Books & Comics** in Ombi searches and requests ebooks, audiobooks, and comics
+through Arrs Hub 1.4.5+ and the Bookarr key saved there. Media Home is off by
+default and opens in the browser once enabled.
+
 ## Agent / first-time setup
 
 ```bat

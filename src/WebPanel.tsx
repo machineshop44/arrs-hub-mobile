@@ -96,7 +96,9 @@ export function WebPanel({ service, onBack }: WebPanelProps) {
           preventDeeplink: true,
           // Enables setSupportMultipleWindows + in-app popup WebViews for
           // window.open (Plex / OAuth providers often use popups).
-          enableGooglePaySupport: true,
+          // Not needed here (no payments). Turning it off also stops mixed
+          // content and extra popup windows from being enabled.
+          enableGooglePaySupport: false,
         });
         if (!cancelled) {
           openedRef.current = true;

@@ -360,3 +360,139 @@ export function summarizeBundle(bundle: SettingsBundle): string {
     : "no hub";
   return `${withKeys} services · ${wol} · ${home} · ${hub}`;
 }
+
+// ---------------------------------------------------------------------------
+// Passphrase-encrypted exports
+// ---------------------------------------------------------------------------
+
+export const ENCRYPTED_KIND = "arrs-hub-status-settings-encrypted";
+const PBKDF2_ITERATIONS = 310_000;
+const MAX_PBKDF2_ITERATIONS = 2_000_000;
+export const MIN_EXPORT_PASSPHRASE_LENGTH = 8;
+
+export type EncryptedSettingsFile = {
+  kind: typeof ENCRYPTED_KIND;
+  v: 1;
+  kdf: "PBKDF2-SHA-256";
+  iterations: number;
+  cipher: "AES-256-GCM";
+  salt: string;
+  iv: string;
+  data: string;
+};
+
+function toB64(bytes: Uint8Array): string {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s);
+}
+
+function fromB64(text: string): Uint8Array {
+  const bin = atob(String(text || ""));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function deriveKey(
+  passphrase: string,
+  salt: Uint8Array,
+  iterations: number,
+): Promise<CryptoKey> {
+  const material = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(passphrase),
+    "PBKDF2",
+    false,
+    ["deriveKey"],
+  );
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", hash: "SHA-256", salt: salt as BufferSource, iterations },
+    material,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+}
+
+/** True when the text is a passphrase-encrypted settings export. */
+export function isEncryptedSettingsFile(raw: string): boolean {
+  try {
+    const obj = JSON.parse(String(raw || "").trim()) as { kind?: unknown };
+    return !!obj && typeof obj === "object" && obj.kind === ENCRYPTED_KIND;
+  } catch {
+    return false;
+  }
+}
+
+/** Encrypt a serialized settings bundle with a passphrase (AES-256-GCM, PBKDF2-SHA-256). */
+export async function encryptSettingsJson(
+  json: string,
+  passphrase: string,
+): Promise<string> {
+  if (!passphrase || passphrase.length < MIN_EXPORT_PASSPHRASE_LENGTH) {
+    throw new Error(
+      "Use a passphrase of at least " + MIN_EXPORT_PASSPHRASE_LENGTH + " characters.",
+    );
+  }
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKey(passphrase, salt, PBKDF2_ITERATIONS);
+  const cipher = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: iv as BufferSource },
+    key,
+    new TextEncoder().encode(json),
+  );
+  const file: EncryptedSettingsFile = {
+    kind: ENCRYPTED_KIND,
+    v: 1,
+    kdf: "PBKDF2-SHA-256",
+    iterations: PBKDF2_ITERATIONS,
+    cipher: "AES-256-GCM",
+    salt: toB64(salt),
+    iv: toB64(iv),
+    data: toB64(new Uint8Array(cipher)),
+  };
+  return JSON.stringify(file, null, 2) + "\n";
+}
+
+/** Decrypt an encrypted settings export back to the plain bundle JSON. */
+export async function decryptSettingsJson(
+  raw: string,
+  passphrase: string,
+): Promise<string> {
+  let file: Partial<EncryptedSettingsFile>;
+  try {
+    file = JSON.parse(String(raw || "").trim()) as Partial<EncryptedSettingsFile>;
+  } catch {
+    throw new Error("Encrypted settings file is not valid JSON.");
+  }
+  if (
+    file.kind !== ENCRYPTED_KIND ||
+    file.v !== 1 ||
+    file.kdf !== "PBKDF2-SHA-256" ||
+    file.cipher !== "AES-256-GCM"
+  ) {
+    throw new Error("Unsupported encrypted settings file.");
+  }
+  const iterations = Number(file.iterations);
+  if (!Number.isInteger(iterations) || iterations < 10_000 || iterations > MAX_PBKDF2_ITERATIONS) {
+    throw new Error("Unsupported encrypted settings file.");
+  }
+  if (!passphrase) throw new Error("A passphrase is required.");
+  try {
+    const salt = fromB64(String(file.salt || ""));
+    const iv = fromB64(String(file.iv || ""));
+    const data = fromB64(String(file.data || ""));
+    if (salt.length < 8 || iv.length !== 12 || data.length < 16) throw new Error("bad");
+    const key = await deriveKey(passphrase, salt, iterations);
+    const plain = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: iv as BufferSource },
+      key,
+      data as BufferSource,
+    );
+    return new TextDecoder().decode(plain);
+  } catch {
+    throw new Error("Could not decrypt: wrong passphrase or damaged file.");
+  }
+}

@@ -448,7 +448,7 @@ export async function playWorkoutDay(
 /**
  * Ensure playlist media is fetched via the hub proxy (never Plex localhost).
  */
-function resolvePlaylistUrl(
+export function resolvePlaylistUrl(
   hubUrl: string,
   item: Record<string, unknown>,
 ): string {
@@ -464,7 +464,8 @@ function resolvePlaylistUrl(
       // Absolute hub URL already — keep it if host isn't loopback-only dead end
       const u = new URL(raw, base || "http://local.invalid");
       if (u.hostname === "localhost" || u.hostname === "127.0.0.1") {
-        return base && proxyPath ? `${base}${proxyPath}` : raw;
+        // Keep the signed-media query (exp / sig) and any other params.
+        return base && proxyPath ? `${base}${proxyPath}${u.search}` : raw;
       }
       return u.toString();
     } catch {

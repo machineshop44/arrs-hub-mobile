@@ -115,6 +115,10 @@ if (typeof document !== "undefined") document.title = `${APP_TITLE} (${APP_VERSI
 import {
   applySettingsBundle,
   buildSettingsBundle,
+  decryptSettingsJson,
+  encryptSettingsJson,
+  isEncryptedSettingsFile,
+  MIN_EXPORT_PASSPHRASE_LENGTH,
   parseSettingsBundle,
   redactSettingsBundle,
   serializeSettingsBundle,
@@ -670,15 +674,42 @@ export function App() {
         hubApiToken,
       });
       if (redacted) bundle = redactSettingsBundle(bundle);
-      const json = serializeSettingsBundle(bundle);
-      await shareSettingsJsonFile(
-        json,
-        redacted
-          ? "ArrsHubStatus-settings-redacted.json"
-          : "ArrsHubStatus-settings.json",
-      );
+      let json = serializeSettingsBundle(bundle);
+      let fileName = redacted
+        ? "ArrsHubStatus-settings-redacted.json"
+        : "ArrsHubStatus-settings.json";
+      if (!redacted) {
+        // Full exports hold every key, so they are encrypted with a passphrase.
+        const pass = window.prompt(
+          "Choose a passphrase (at least " +
+            MIN_EXPORT_PASSPHRASE_LENGTH +
+            " characters) to encrypt this settings file. You will need it to import the file.",
+        );
+        if (pass === null) {
+          setTransferMessage("Export cancelled.");
+          return;
+        }
+        if (pass.length < MIN_EXPORT_PASSPHRASE_LENGTH) {
+          setTransferMessage(
+            "Passphrase must be at least " + MIN_EXPORT_PASSPHRASE_LENGTH + " characters. Nothing was exported.",
+          );
+          return;
+        }
+        const again = window.prompt("Type the same passphrase again.");
+        if (again === null) {
+          setTransferMessage("Export cancelled.");
+          return;
+        }
+        if (again !== pass) {
+          setTransferMessage("The passphrases did not match. Nothing was exported.");
+          return;
+        }
+        json = await encryptSettingsJson(json, pass);
+        fileName = "ArrsHubStatus-settings-encrypted.json";
+      }
+      await shareSettingsJsonFile(json, fileName);
       setTransferMessage(
-        `Shared ${redacted ? "redacted " : ""}settings file (${summarizeBundle(bundle)}).`,
+        `Shared ${redacted ? "redacted " : "encrypted "}settings file (${summarizeBundle(bundle)}).`,
       );
     } catch (err) {
       setTransferMessage(
@@ -690,7 +721,17 @@ export function App() {
   };
 
   const importFromRaw = async (raw: string) => {
-    const bundle = parseSettingsBundle(raw);
+    let text = raw;
+    if (isEncryptedSettingsFile(raw)) {
+      const pass = window.prompt("This settings file is encrypted. Enter its passphrase.");
+      if (pass === null) {
+        setTransferMessage("Import cancelled.");
+        return;
+      }
+      text = await decryptSettingsJson(raw, pass);
+    }
+    // Older plain (unencrypted) exports still import as before.
+    const bundle = parseSettingsBundle(text);
     const applied = await applySettingsBundle(bundle, services);
     setServices(applied.services);
     setModuleOrder(applied.moduleOrder);
@@ -1727,8 +1768,8 @@ export function App() {
               <strong>Settings file</strong>
             </div>
             <p className="hint" style={{ padding: "0.35rem 0 0.55rem" }}>
-              Export writes a JSON file with every persisted preference. Import
-              restores it and refreshes Settings immediately.
+              Export writes a file with every persisted preference. The full export is encrypted with a passphrase you choose; the redacted export leaves out keys and is not encrypted. Import accepts encrypted files and older plain exports.
+              Import restores the settings and refreshes Settings immediately.
             </p>
             <div className="transfer-actions">
               <button

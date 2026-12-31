@@ -4,6 +4,7 @@
  */
 
 import { hostFromUrlOrHost, isPrivateIpv4 } from "./pathing";
+import { isLanOrVpnHost } from "./transportGuard";
 import { normalizeHubPort, splitHubHostAndPort } from "./wol";
 
 export type PhotoDumpSetupApplyPlan = {
@@ -22,11 +23,30 @@ export type PhotoDumpSetupApplyPlan = {
   photoDumpUrl?: string;
 };
 
-/** True when host looks like a public/WAN target (non-RFC1918). */
+/**
+ * True when host looks like a public/WAN target. Local and private addresses are
+ * not public: localhost / loopback, RFC1918, link-local, Tailscale
+ * (100.64.0.0/10 and *.ts.net), IPv6 ULA / link-local, single-label LAN names and
+ * *.local / *.lan / *.home.arpa / *.internal (same list as the transport guard).
+ */
 export function isWanHubUrl(raw: string): boolean {
   const host = hostFromUrlOrHost(raw);
   if (!host) return false;
-  return !isPrivateIpv4(host);
+  return !isLanOrVpnHost(host);
+}
+
+/**
+ * True when a stored Hub address is a remote one worth keeping over a LAN
+ * address: public hosts, plus Tailscale (a private VPN, but reachable away from
+ * home). Used by QR setup so a LAN QR never replaces a remote Hub address.
+ */
+export function isRemoteHubUrl(raw: string): boolean {
+  const host = (hostFromUrlOrHost(raw) || "").toLowerCase().replace(/\.+$/, "");
+  if (!host) return false;
+  if (isWanHubUrl(raw)) return true;
+  const m = /^100\.(\d{1,3})\./.exec(host);
+  if (m && Number(m[1]) >= 64 && Number(m[1]) <= 127) return true;
+  return host.endsWith(".ts.net");
 }
 
 /** True when host is RFC1918 private IPv4. */
@@ -45,7 +65,7 @@ export function preferHubRemoteUrl(
 ): string {
   const svc = String(serviceUrl || "").trim();
   const wol = String(wolHubUrl || "").trim();
-  if (isLanHubUrl(svc) && isWanHubUrl(wol)) return wol;
+  if (isLanHubUrl(svc) && isRemoteHubUrl(wol)) return wol;
   if (!svc && wol) return wol;
   return svc;
 }
@@ -72,8 +92,8 @@ export function planPhotoDumpSetupApply(input: {
 
   if (scannedLan) {
     const lanBase = `http://${scannedHost}`;
-    const pdIsWan = isWanHubUrl(input.existingPhotoDumpUrl);
-    const wolIsWan = isWanHubUrl(input.existingWolHubUrl);
+    const pdIsWan = isRemoteHubUrl(input.existingPhotoDumpUrl);
+    const wolIsWan = isRemoteHubUrl(input.existingWolHubUrl);
 
     // Never write LAN into wol.hubUrl. Keep existing WAN photo-dump URL;
     // if wol already holds WAN, clear private photo-dump so preferHubRemoteUrl

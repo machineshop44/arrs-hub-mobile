@@ -192,3 +192,8 @@ Checks: `npm test` 108 passed (8 new), `npm run build` OK, `gradlew assembleDebu
 ## Repo layout
 
 `master` is the default branch and the single source of truth. Do fixes on a short-lived branch, open a pull request into `master`, and delete the branch once merged.
+
+## 2026-12-31 branch cleanup addendum
+
+- Removed from GitHub on 2026-12-31: `feature/mobile-status`, `fix/2026-12-31-followup` and `fix/2026-12-31-safe-pass`.
+- `master` is the default branch and is now the single source of truth.

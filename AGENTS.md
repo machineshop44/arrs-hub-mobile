@@ -197,3 +197,17 @@ Checks: `npm test` 108 passed (8 new), `npm run build` OK, `gradlew assembleDebu
 
 - Removed from GitHub on 2026-12-31: `feature/mobile-status`, `fix/2026-12-31-followup` and `fix/2026-12-31-safe-pass`.
 - `master` is the default branch and is now the single source of truth.
+
+## Still open — complete list addendum (juno, 2026-12-31)
+
+Completing the still-open list from the Dec 30 audit (Grok's doc update did not land before its weekly limit). Items 1–6 above still stand; also:
+
+- STILL NEEDS WORK — Setup QR still carries key + token in a scannable code (audit Important 1 remainder): treat like a password; warn before display, don't screenshot/share.
+- STILL NEEDS WORK — Insecure-HTTP grandfather override (audit Important 3 remainder): existing remote-http installs auto-keep cleartext; expire the override (re-prompt on version bump) and show insecure-host list persistently in Settings → Network. Single-label/*.local/*.lan/*.internal hostnames trusted by name.
+- STILL NEEDS WORK — Desktop iframe has no `sandbox` (audit Important 4 remainder; Google Pay support now off): add sandbox with minimum allow-* set; keep credential entry in system browser where possible.
+- STILL NEEDS WORK — Minor 5: broad media permissions + Photo Dump delete-after-verify; log deletions with counts, ensure auto-backup scope can't widen via imported settings.
+- STILL NEEDS WORK — Minor 6: secrets in URLs in legacy fallbacks (Tautulli/SABnzbd query keys, workout hubToken); surface upgrade hint, retire fallbacks when fleet current.
+- STILL NEEDS WORK — Minor 7: browser/dev build stores secrets in plain Preferences; hard-fail or loud banner in production web builds.
+- STILL NEEDS WORK — Minor 8: dependency/toolchain drift (Capacitor/Vite/Gradle wrapper without checksum); scheduled npm audit + bumps, wrapper SHA-256.
+- STILL NEEDS WORK — Minor 10: Photo Dump logs full media URIs; log counts/hashes in release builds.
+- Note: audit Minor 9 (keystore gitignore) is DONE in the safe-fix pass.

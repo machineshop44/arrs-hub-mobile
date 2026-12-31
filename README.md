@@ -5,9 +5,9 @@ to be running.
 
 ## For Andrew
 
-You do **not** run `npm` / `cap sync`. Cursor makes the edits; with live reload +
-USB, the tablet updates like Ava’s bedtime app. Just leave Android Studio open
-and the app running on the tablet.
+You do **not** need to run `npm`, Gradle or `cap sync` yourself. The coding agent
+makes the edits, builds the APK and publishes it to the Google Drive `apks`
+folder, where you install it on the phone.
 
 ## What it does
 
@@ -28,18 +28,17 @@ search box that finds any setting or service.
 through Arrs Hub 1.4.5+ and the Bookarr key saved there. Media Home is off by
 default and opens in the browser once enabled.
 
-## Agent / first-time setup
+## Agent / development setup
 
 ```bat
 npm install
-npm run live:prepare
-npm run dev
-npx cap open android
+npm test
+npm run build
 ```
 
-Then **Run** once on the tablet (USB). Keep Vite (`npm run dev`) running so UI
-changes hot-reload. `live:prepare` sets Capacitor to `http://localhost:5174`
-and runs `adb reverse`.
+For live reload during development (optional): `npm run live:prepare`, then
+`npm run dev`, then `npx cap open android` and run on a USB-connected device.
+`live:prepare` points Capacitor at `http://localhost:5174` and runs `adb reverse`.
 
 Release / offline APK (no live server): unset live URL, `npm run cap:sync`, then build a **universal** (fat) APK:
 

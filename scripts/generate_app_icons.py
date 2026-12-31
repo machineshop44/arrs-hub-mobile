@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import os
+
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-SRC = Path(r"C:\Users\machi\Desktop\Arrs-Hub\build\icon.png")
-MOBILE = Path(r"C:\Users\machi\Desktop\Arrs-Hub-Mobile")
+# Paths are relative to this repo. Override the source icon with ARRS_HUB_ICON.
+MOBILE = Path(__file__).resolve().parent.parent
+SRC = Path(os.environ.get("ARRS_HUB_ICON") or (MOBILE.parent / "Arrs-Hub" / "build" / "icon.png"))
 RES = MOBILE / "android" / "app" / "src" / "main" / "res"
 PUBLIC = MOBILE / "public"
 SCRIPTS = MOBILE / "scripts"

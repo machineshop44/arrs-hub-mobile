@@ -530,7 +530,7 @@ export function WorkoutsPanel({
               probe.code === "HUB_AUTH" ||
               probe.status === 401 ||
               probe.status === 403
-                ? "\nSet Hub API token in Settings → Network (same token as Hub Settings), then retry. After updating Hub, streams also carry hubToken for VLC."
+                ? "\nSet Hub API token in Settings → Network (same token as Hub Settings), then retry. Newer Hub versions sign workout streams with a short-lived link, so the token itself is not put in the stream address."
                 : "";
             throw new Error(
               `Workout stream not playable in VLC.\n${probe.detail}${authHint}\nTried: ${redactHubAuthUrl(probe.url)}${

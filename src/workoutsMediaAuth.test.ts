@@ -59,3 +59,17 @@ describe("workout media auth URLs", () => {
     expect(vlc).toContain("sig=");
   });
 });
+
+describe("resolvePlaylistUrl keeps signed query", () => {
+  it("preserves exp and sig when rewriting a localhost hub media URL", async () => {
+    const { resolvePlaylistUrl } = await import("./workoutsApi");
+    const sig = "cd".repeat(32);
+    const out = resolvePlaylistUrl("http://192.168.1.20:3000", {
+      ratingKey: "42",
+      url: `http://localhost:3000/api/workouts/media/42?exp=1999999999999&sig=${sig}`,
+    });
+    expect(out).toBe(
+      `http://192.168.1.20:3000/api/workouts/media/42?exp=1999999999999&sig=${sig}`,
+    );
+  });
+});

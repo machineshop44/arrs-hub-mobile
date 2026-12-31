@@ -14,9 +14,9 @@ Last updated: 2026-12-29. Update the "Current state" and "Pending work" sections
 
 ### Scope
 
-- Only change this repo. Never edit `C:\Users\machi\Desktop\Arrs-Hub` or any other app's repo or data, and don't let a subagent do it either. Reading those repos to check an API is fine.
+- Only change this repo. Never edit the Arrs Hub desktop repo (a sibling checkout) or any other app's repo or data, and don't let a subagent do it either. Reading those repos to check an API is fine.
 - When something needs a Hub change, write a short prompt Andrew can paste into the Hub agent's chat. Longer proposals go in `G:\My Drive\audits\`.
-- Keep the source in `C:\Users\machi\Desktop\Arrs-Hub-Mobile`. Google Drive gets installers only.
+- Keep the source in this repository folder. Google Drive gets installers only.
 - Andrew does not run npm or Gradle. The agent builds and publishes.
 
 ### Secrets and security
@@ -158,3 +158,24 @@ Strengths: consistent dark design system (`src/index.css` variables, 3243 lines 
 ### Keep or abandon? — Keep
 
 Alternatives are real: nzb360 (Android, most complete *arr controller, paid unlock), Dashboarr (free, open source, iOS+Android, 25+ services), Arrcade, Ruddarr/Helmarr (iOS), Organizr/Homarr/Homepage (web dashboards), LunaSea (archived Apr 2025; Zagreus fork). For generic Sonarr/Radarr/Prowlarr control, nzb360 or Dashboarr would replace a chunk of this app with maintained code. But the point of this app is the parts none of them have: Arrs Hub integration (status, Workouts, Bookarr/Books & Comics, companion), Photo Dump backup with delete-after-verify, Wake-on-LAN relay + widget, dual-path LAN/remote switching, and family-tablet behaviour tuned to this house. Replacing it would mean keeping a custom app anyway for Hub/Photo Dump/WOL and running a second app for the *arrs — more surface, not less. Verdict: **keep** — it is a niche personal integration tool, not a duplicate. Narrow only at the edges: if a panel (e.g. a generic *arr screen) becomes maintenance-heavy, link out to the service web UI (already supported) instead of reimplementing it, and spend the saved effort on the release-signing and export-encryption fixes above.
+
+## 2026-12-31 safe-fix pass
+
+Branch `fix/2026-12-31-safe-pass`. Version not bumped (no APK published from this pass).
+
+1. `isWanHubUrl` — DONE: localhost, loopback, Tailscale (100.64.0.0/10, `*.ts.net`), `.local` and other LAN/VPN names are no longer treated as public (uses the transport guard's `isLanOrVpnHost`). QR setup and `preferHubRemoteUrl` now use a new `isRemoteHubUrl`, which still counts Tailscale addresses as remote, so a LAN QR never replaces a Tailscale Hub address. Tests added.
+2. `resolvePlaylistUrl` — DONE: when a localhost hub media URL is rewritten to the reachable Hub address, the `exp` / `sig` query (and any other params) is kept. Test added.
+3. Workout auth error in `WorkoutsPanel.tsx` — DONE: the out-of-date `hubToken` wording now explains that newer Hub versions sign streams with a short-lived link.
+4. README — DONE: removed the old tablet live-reload description; describes agent builds and optional live reload.
+5. Keystores — DONE: `android/.gitignore` now ignores `*.jks`, `*.keystore` and `keystore.properties`; same patterns added to the root `.gitignore`.
+6. Cleartext — STILL NEEDS WORK (platform limit): Android's network security config can only name exact hosts or IP literals, not ranges, so cleartext cannot be limited to LAN/Tailscale there without breaking user-entered LAN addresses. It stays permitted at platform level, and the app-level guard (`transportGuard.ts`, `NetworkPolicy.java`) still refuses secret-bearing HTTP outside LAN/VPN. Google Pay in the WebView — DONE: `enableGooglePaySupport` set to false. Note: in this plugin version that flag also enables in-app popup windows, so check Plex/Ombi sign-in popups on the phone.
+7. Settings export encryption — DONE: the full export is encrypted with a user passphrase (PBKDF2-SHA-256, 310k iterations, AES-256-GCM) and saved as `ArrsHubStatus-settings-encrypted.json`. Import asks for the passphrase for encrypted files and still accepts older plain exports. The redacted export (no keys) stays plain. Tests added.
+8. Local Windows paths — DONE: removed from AGENTS.md and `scripts/generate_app_icons.py` (paths are now relative to the repo; `ARRS_HUB_ICON` can override the source icon).
+
+Not done on purpose: the "Photo dump" → "Mobile & Photo dump" rename (waits for Hub 1.4.6) and release signing.
+
+Checks: `npm test` 108 passed (8 new), `npm run build` OK, `gradlew assembleDebug` OK.
+
+## Repo layout
+
+`master` is the default branch and the single source of truth. Do fixes on a short-lived branch, open a pull request into `master`, and delete the branch once merged.

@@ -73,3 +73,36 @@ describe("photoDumpSetupApply", () => {
     ).toBe("http://203.0.113.10");
   });
 });
+
+describe("isWanHubUrl local / VPN hosts", () => {
+  it("does not treat localhost, Tailscale or .local hosts as public", () => {
+    for (const u of [
+      "http://localhost:3000",
+      "http://127.0.0.1:3000",
+      "http://100.101.102.103:3000",
+      "http://plexpc.tailnet-1234.ts.net:3000",
+      "http://plexpc.local:3000",
+      "http://plexpc",
+      "http://10.0.0.5:3000",
+      "http://[::1]:3000",
+    ]) {
+      expect(isWanHubUrl(u), u).toBe(false);
+    }
+    expect(isWanHubUrl("http://203.0.113.10:3000")).toBe(true);
+    expect(isWanHubUrl("https://hub.example.com")).toBe(true);
+    expect(isWanHubUrl("http://100.63.0.1")).toBe(true);
+  });
+
+  it("LAN QR keeps an existing Tailscale remote Hub address", () => {
+    const plan = planPhotoDumpSetupApply({
+      scannedUrl: "http://192.168.1.50:3000",
+      existingWolHubUrl: "http://plexpc.tailnet-1234.ts.net",
+      existingPhotoDumpUrl: "http://192.168.1.50",
+    });
+    expect(plan.wolHubUrl).toBeUndefined();
+    expect(plan.photoDumpUrl).toBe("");
+    expect(
+      preferHubRemoteUrl("http://192.168.1.50", "http://100.101.102.103"),
+    ).toBe("http://100.101.102.103");
+  });
+});

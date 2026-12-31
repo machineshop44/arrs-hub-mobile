@@ -19,3 +19,7 @@ apks/*
 src/credentials.local.ts
 credentials.local.json
 
+# Android signing keys
+*.jks
+*.keystore
+keystore.properties

@@ -176,6 +176,19 @@ Not done on purpose: the "Photo dump" → "Mobile & Photo dump" rename (waits fo
 
 Checks: `npm test` 108 passed (8 new), `npm run build` OK, `gradlew assembleDebug` OK.
 
+### Follow-up (2026-12-31, branch `fix/2026-12-31-followup`)
+
+- `scripts/export-settings-seed.mjs` (writes `ArrsHubStatus-settings.json` to Google Drive `apks` and a local copy in `apks/`) — DONE: it no longer writes API keys, usernames or passwords in plain text. In a terminal it asks for a passphrase (hidden) and encrypts the file with the same scheme as the app's full export, so the app can import it. With `--redacted`, or when run without a terminal, it writes a redacted file and prints how to make an encrypted one. Tests added in `src/exportSettingsSeed.test.ts`. `scripts/sync-credentials-from-hub.mjs` is unchanged: it writes only the local gitignored `src/credentials.local.ts` used by `npm run dev`.
+
+### Still open
+
+1. **Debug-signed APKs:** shipped APKs are still debug builds signed with the public debug key. Release signing needs Andrew's own keystore; none was created here, and signing was not changed.
+2. **Previously exported plain settings:** files written by the old seed script (for example Google Drive `apks/ArrsHubStatus-settings.json`) remain readable until overwritten or deleted by Andrew, and keys in them may need rotating.
+3. **Cleartext platform setting:** Android still permits plain HTTP at platform level (see item 6 above); the app's transport guard enforces LAN/VPN only.
+4. **"Photo dump" rename:** still waiting, and not part of this follow-up.
+5. **Not installed yet:** no version bump or APK was published for these fixes; they reach the phone with the next build.
+6. **Check on the phone:** imported/exported encrypted settings, and Plex/Ombi sign-in popups with Google Pay support turned off.
+
 ## Repo layout
 
 `master` is the default branch and the single source of truth. Do fixes on a short-lived branch, open a pull request into `master`, and delete the branch once merged.

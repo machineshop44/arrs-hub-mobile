@@ -68,6 +68,9 @@ Copy to Drive (and local `apks/`): `powershell -ExecutionPolicy Bypass -File scr
   auth, so its key is posted in the form body; the query form is used only if the server says the
   key is missing. Workout streams keep the Hub token out of the URL when Arrs Hub already signed
   them (`exp` + `sig`); older Hubs still get `hubToken` for external VLC.
+- **Settings files.** A full settings export from the app is encrypted with a passphrase.
+  `scripts/export-settings-seed.mjs` does the same when run in a terminal; otherwise it writes a
+  redacted file without keys, usernames or passwords.
 - **TLS.** System trust store only (no user CAs). Certificate pinning is deliberately not used:
   hosts are user-entered and certificates rotate, so a pin would brick the app on renewal.
 - **No real hosts in the repo.** Scripts read the WAN host from `ARRS_REMOTE_HOST`; docs and tests use

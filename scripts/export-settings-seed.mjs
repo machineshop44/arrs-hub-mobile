@@ -2,8 +2,15 @@
  * Build ArrsHubStatus-settings.json from credentials.local.ts for Drive / Pixel.
  * Does not write secrets into git.
  *
- * Usage: node scripts/export-settings-seed.mjs [outPath]
+ * Usage: node scripts/export-settings-seed.mjs [outPath] [--redacted | --passphrase-stdin]
+ *
+ * In a terminal the script asks for a passphrase and encrypts the file with the
+ * same scheme as the app's full export (PBKDF2-SHA-256, AES-256-GCM); the app can
+ * import it. With --redacted, or when there is no terminal and no passphrase, it
+ * writes a redacted file (API keys, usernames and passwords blank). It never
+ * writes these secrets in plain text.
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,8 +48,20 @@ const STORAGE_KEYS = {
 };
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const args = process.argv.slice(2);
+const unknown = args.filter((a) => a.startsWith("--") && a !== "--redacted" && a !== "--passphrase-stdin");
+if (unknown.length) {
+  console.error("Unknown option. Usage: node scripts/export-settings-seed.mjs [outPath] [--redacted | --passphrase-stdin]");
+  process.exit(1);
+}
+const forceRedacted = args.includes("--redacted");
+const fromStdin = args.includes("--passphrase-stdin");
+if (forceRedacted && fromStdin) {
+  console.error("Use either --redacted or --passphrase-stdin, not both.");
+  process.exit(1);
+}
 const outPath =
-  process.argv[2] ||
+  args.find((a) => !a.startsWith("--")) ||
   path.join("G:", "My Drive", "apks", "ArrsHubStatus-settings.json");
 
 const localPath = path.join(root, "src", "credentials.local.ts");
@@ -116,7 +135,99 @@ const bundle = {
   pathing,
 };
 
-const json = `${JSON.stringify(bundle, null, 2)}\n`;
+// Must match encryptSettingsJson() in src/settingsTransfer.ts.
+const MIN_PASSPHRASE_LENGTH = 8;
+const PBKDF2_ITERATIONS = 310_000;
+
+function readHidden(question) {
+  process.stdout.write(question);
+  return new Promise((resolve, reject) => {
+    const input = process.stdin;
+    let value = "";
+    input.setRawMode(true);
+    input.setEncoding("utf8");
+    input.resume();
+    const finish = (err) => {
+      input.setRawMode(false);
+      input.pause();
+      input.removeListener("data", onData);
+      process.stdout.write("\n");
+      if (err) reject(err);
+      else resolve(value);
+    };
+    const onData = (chunk) => {
+      for (const ch of chunk) {
+        if (ch === "\r" || ch === "\n") return finish();
+        if (ch === "\u0003" || ch === "\u0004") return finish(new Error("Cancelled."));
+        if (ch === "\u007f" || ch === "\b") value = Array.from(value).slice(0, -1).join("");
+        else if (ch >= " ") value += ch;
+      }
+    };
+    input.on("data", onData);
+  });
+}
+
+async function choosePassphrase() {
+  if (forceRedacted) return null;
+  if (fromStdin) return fs.readFileSync(0, "utf8").replace(/\r?\n$/, "");
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return null;
+  const first = await readHidden("Passphrase to encrypt this settings file (at least 8 characters): ");
+  const second = await readHidden("Type the same passphrase again: ");
+  if (first !== second) throw new Error("The passphrases did not match.");
+  return first;
+}
+
+function encrypt(text, passphrase) {
+  const salt = crypto.randomBytes(16);
+  const iv = crypto.randomBytes(12);
+  const key = crypto.pbkdf2Sync(Buffer.from(passphrase, "utf8"), salt, PBKDF2_ITERATIONS, 32, "sha256");
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const data = Buffer.concat([cipher.update(text, "utf8"), cipher.final(), cipher.getAuthTag()]);
+  return {
+    kind: "arrs-hub-status-settings-encrypted",
+    v: 1,
+    kdf: "PBKDF2-SHA-256",
+    iterations: PBKDF2_ITERATIONS,
+    cipher: "AES-256-GCM",
+    salt: salt.toString("base64"),
+    iv: iv.toString("base64"),
+    data: data.toString("base64"),
+  };
+}
+
+let passphrase;
+try {
+  passphrase = await choosePassphrase();
+  if (passphrase !== null && passphrase.length < MIN_PASSPHRASE_LENGTH) {
+    throw new Error("Use a passphrase of at least " + MIN_PASSPHRASE_LENGTH + " characters.");
+  }
+} catch (err) {
+  console.error((err instanceof Error ? err.message : String(err)) + " Nothing was written.");
+  process.exit(1);
+}
+
+const redacted = passphrase === null;
+if (redacted) {
+  for (const service of bundle.services) {
+    service.apiKey = "";
+    service.username = "";
+    service.password = "";
+    // Drop any user:password part embedded in a service URL.
+    try {
+      const u = new URL(service.url);
+      if (u.username || u.password) {
+        u.username = "";
+        u.password = "";
+        service.url = u.toString();
+      }
+    } catch {
+      /* not a URL; leave as is */
+    }
+  }
+}
+
+const plain = JSON.stringify(bundle, null, 2) + "\n";
+const json = redacted ? plain : JSON.stringify(encrypt(plain, passphrase), null, 2) + "\n";
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
 fs.writeFileSync(outPath, json, "utf8");
 
@@ -136,6 +247,14 @@ const wolFilled = Boolean(
 );
 
 console.log("Wrote", outPath);
+console.log("Contents:", redacted ? "redacted (no API keys, usernames or passwords)" : "encrypted with a passphrase");
+if (redacted) {
+  console.log(
+    "To include keys, run this script in a terminal without --redacted and enter a passphrase. " +
+      "Then import the file in the app: Settings -> Backup & about -> Import settings file. " +
+      "You can also use Export / share settings in the app itself.",
+  );
+}
 console.log("Local", localOut);
 console.log(
   "With API keys:",

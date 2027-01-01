@@ -211,3 +211,31 @@ Completing the still-open list from the Dec 30 audit (Grok's doc update did not 
 - STILL NEEDS WORK — Minor 8: dependency/toolchain drift (Capacitor/Vite/Gradle wrapper without checksum); scheduled npm audit + bumps, wrapper SHA-256.
 - STILL NEEDS WORK — Minor 10: Photo Dump logs full media URIs; log counts/hashes in release builds.
 - Note: audit Minor 9 (keystore gitignore) is DONE in the safe-fix pass.
+
+## 2027-01-01 Audit status (complete)
+
+Checked against the current code on the default branch (static reading; no new build or on-device test). This section supersedes earlier status lists where they differ; earlier sections are kept as history. An item that is only partly fixed is marked **STILL OPEN**.
+
+### Audit findings (2026-12-30)
+- **Important 1 — Settings export/share and setup QR — STILL OPEN (partly fixed in PR #2 and PR #3):** full in-app exports (PR #2) and the Drive seed script (PR #3) now encrypt secrets with a passphrase or write redacted files; the setup QR still carries the Photo Dump key and Hub token and should carry a clear password-like warning.
+- **Important 2 — Shipped APK is a debug build — STILL OPEN:** documentation and the Drive publishing script still use `assembleDebug`, and there is no release signing config; create a private release keystore and distribute signed release builds.
+- **Important 3 — Cleartext permitted platform-wide — STILL OPEN:** Android still permits cleartext, guarded by app code; single-label and local hostnames are trusted by name, and the grandfathered remote-HTTP override does not expire. Settings already lists the affected hosts while the override is on.
+- **Important 4 — WebView capabilities — STILL OPEN (partly fixed in PR #2):** Google Pay support is now off, but the desktop iframe has no `sandbox`, and in-app navigation still keeps service and sign-in pages inside the app.
+- **Minor 5 — Broad media permissions and delete-after-verify — STILL OPEN:** deletion still happens only after verification and an Android confirmation, and settings import does not change auto-backup scope; a separate deletion-count log is still missing.
+- **Minor 6 — Secrets in URLs in legacy fallbacks — STILL OPEN:** Tautulli and SABnzbd can still fall back to putting keys in URLs, and older Hubs use `hubToken` stream URLs; add an upgrade hint and retire the fallbacks when no longer needed.
+- **Minor 7 — Browser build stores secrets in plain Preferences — STILL OPEN:** non-native builds still use the plain `arrs-secure-web:` store without failing or warning in a production web build.
+- **Minor 8 — Dependency/toolchain drift — STILL OPEN:** Capacitor 7, Vite 6 and Gradle 8.11.1 remain; the Gradle wrapper has no checksum, and there is no dependency verification file or scheduled audit.
+- **Minor 9 — Keystore gitignore patterns — FIXED (PR #2):** the root `.gitignore` and `android/.gitignore` now ignore `*.jks`, `*.keystore` and `keystore.properties`.
+- **Minor 10 — Photo Dump logs full media URIs — STILL OPEN:** `PhotoDumpUploader.java` still writes full media URIs to Android logs; log counts or hashes in release builds.
+
+### UI review (2026-12-30)
+- **UI 1 — Home density — STILL OPEN:** add a "needs attention only" filter for Home chips and panels.
+- **UI 2 — Focus-visible coverage — STILL OPEN:** only a few selectors have `:focus-visible` styles; add a global rule for keyboard and D-pad use.
+- **UI 3 — Muted text and chip sublabels — STILL OPEN:** `--muted` is unchanged; increase chip sublabel size and check readability in bright light.
+- **UI 4 — WebPanel loading state — STILL OPEN:** page-load errors are still ignored, and there is no timed "still loading — open externally?" prompt.
+- **UI 5 — Security copy at the export button — FIXED (PR #2):** the text beside the export controls explains that the full export is encrypted and the redacted export leaves out keys.
+
+### Other follow-ups
+- STILL OPEN — Previously exported plain-text settings: Andrew removed the old Drive copy on 2026-12-31; consider rotating the keys that were in it, and check for any other old plain copies.
+- STILL OPEN — "Photo dump" → "Mobile & Photo dump" rename waits for Hub 1.4.6.
+- STILL OPEN — Build and publish a new APK, then test encrypted export/import and Plex/Ombi sign-in popups on the phone.
